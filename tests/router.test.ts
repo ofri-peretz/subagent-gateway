@@ -1,6 +1,11 @@
 import { expect, test } from 'claude-code/testing'
 
 import {
+  briefed,
+  COMPACT_AT,
+  HANDOFF_RULE,
+  LONG_CONTEXT_RULE,
+  promptContext,
   isCheck,
   isHeavy,
   isMcpRead,
@@ -221,4 +226,17 @@ test('a day stored by an older version gets every count, so an upgrade never los
   expect(addToDays([old], '2026-11-20', { gateway: 1, subagents: 1, moved: 0, parallelMs: 0, workerRuns: 1, builtinRuns: 0, missed: 0 }, { 'repo-searcher': 1 })[0]).toEqual({
     date: '2026-11-20', gateway: 101, subagents: 201, moved: 0, parallelMs: 0, workerRuns: 1, builtinRuns: 0, missed: 0, byAgent: { 'repo-searcher': 1 },
   })
+})
+
+test('a routed built-in agent is told to stop early and cap its report', () => {
+  expect(briefed('find the spec')).toContain('Stop as soon as you can answer')
+  expect(briefed('find the spec')).toMatch(/under \d+ words/)
+  expect(briefed(briefed('find the spec'))).toBe(briefed('find the spec'))
+})
+
+test('past COMPACT_AT each prompt carries a hand-off-to-a-file line', () => {
+  expect(promptContext(COMPACT_AT - 1, false)).toEqual([HANDOFF_RULE])
+  expect(promptContext(COMPACT_AT, false)).toEqual([HANDOFF_RULE, LONG_CONTEXT_RULE])
+  expect(promptContext(COMPACT_AT, true)).toEqual([LONG_CONTEXT_RULE])
+  expect(LONG_CONTEXT_RULE).toContain('hand-off file')
 })

@@ -18,7 +18,8 @@ import {
   toolLabel,
   WRITE_TOOLS,
   COMPACT_AT,
-  HANDOFF_RULE,
+  briefed,
+  promptContext,
   MISSED_AT,
   NO_TALLY,
   SWITCH_WARN_AT,
@@ -359,7 +360,7 @@ export const register: Register = on => {
   on('agent.spawn', async ($, e, next) => {
     const route =
       e.model || e.fork || e.workflow || e.resume || e.isTeammate || (await read($, isOff)) ? null : routeAgent(e.subagentType, `${e.description} ${e.prompt}`)
-    const result = await next(route ? { ...e, model: route.model } : e)
+    const result = await next(route ? { ...e, model: route.model, prompt: briefed(e.prompt) } : e)
     if (!result.agentId) return result
 
     const now = await $.clock.now()
@@ -574,10 +575,9 @@ export const register: Register = on => {
       $.ui.toast(`${modelLabel(picked.model)} re-reads all ${tokenText(tokens)} tokens of this conversation. /compact first, or start a new session.`)
     }
 
-    // The hand-off rule rides beside each prompt (about 70 tokens): a plugin that
-    // composes first can stop a system-prompt section or a context block from arriving.
-    const quiet = (await read($, isOff)) || (await read($, isHandoffQuiet))
-    const context = quiet ? e.context : [...(e.context ?? []), HANDOFF_RULE]
+    // The hand-off rule (about 95 tokens) and, past COMPACT_AT, the long-context rule ride beside each prompt.
+    const added = (await read($, isOff)) ? [] : promptContext(tokens, await read($, isHandoffQuiet))
+    const context = added.length ? [...(e.context ?? []), ...added] : e.context
 
     return next({ ...e, ...(picked ? { text: picked.text } : {}), ...(context ? { context } : {}) })
   }).catch((_$, e, next) => next(e))

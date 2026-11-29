@@ -49,9 +49,11 @@ const engine = (on: any, toolResult: unknown = {}) => {
   let next = 0
   let now = NOW
   const listed: any[] = []
+  const prompts: string[] = []
   on('clock.now', () => ({ value: now }))
   on('agent.list', () => ({ value: listed.map(one => ({ ...one })) }))
   on('agent.spawn', (_: unknown, e: any) => {
+    prompts.push(e.prompt)
     if (e.resume) return { model: e.model ?? e.parentModel, agentId: e.resume.agentId }
     const agentId = `a${++next}`
     listed.push({ id: agentId, type: e.subagentType, description: e.description, status: 'running', ...(e.parentAgentId ? { parentId: e.parentAgentId } : {}) })
@@ -75,7 +77,7 @@ const engine = (on: any, toolResult: unknown = {}) => {
     return { value: { isPlaced: true } }
   })
 
-  return { advance: (ms: number) => (now += ms), opened, store: { get: () => stored, set: (value: unknown) => (stored = value) } }
+  return { advance: (ms: number) => (now += ms), opened, prompts, store: { get: () => stored, set: (value: unknown) => (stored = value) } }
 }
 
 test('a running worker shows in the band and the pane, and leaves both when it finishes', async ($, on) => {
@@ -479,4 +481,14 @@ test('/gateway agents with a word shows only the agents whose task, type or file
   expect((await pane.find({ type: 'Text', text: /match/ }))?.text).toBe('1 of 2 agents match "login" · /gateway agents shows all')
   expect(await pane.find({ type: 'Text', text: /billing/ })).toBeFalsy()
   await pane.unmount()
+})
+
+test('a routed general-purpose agent gets the stop rule, a worker and a named model do not', async ($, on) => {
+  const { prompts } = engine(on)
+  await $.agent.spawn(spawn('general-purpose', { prompt: 'fix it', description: 'fix it' }))
+  await $.agent.spawn(spawn('general-purpose', { prompt: 'fix it', model: 'opus' }))
+  await $.agent.spawn(spawn('subagent-gateway:log-reader', { prompt: 'read it' }))
+  expect(prompts[0]).toContain('Stop as soon as you can answer')
+  expect(prompts[1]).toBe('fix it')
+  expect(prompts[2]).toBe('read it')
 })
