@@ -47,6 +47,8 @@ Claude hands them work when the task matches; while the gateway is on, one line 
 
 A refused call is never run, and a worker that tried one is not counted as a hand-off.
 
+**Workers stop early.** Each one has a cap of 8 turns, is told to stop as soon as it can answer and to reply in under 150 words, and the shell workers grep before they read, read long files in slices and cut long output with `head`. A worker re-reads its own context on every turn, so one that keeps going costs more with each step; uncapped workers measured on 2026-11-29 grew to 370–420K tokens.
+
 ### Cheaper models for the built-in agents
 
 `Explore` runs on Haiku and `general-purpose` on Sonnet, both at medium effort. A `general-purpose` task that only looks (find, list, summarize…) and asks for no change runs on Haiku. Forks, teammates and agents that name their own model are left alone.
