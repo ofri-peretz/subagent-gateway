@@ -18,7 +18,8 @@ import {
   toolLabel,
   WRITE_TOOLS,
   COMPACT_AT,
-  HANDOFF_RULE,
+  briefed,
+  promptContext,
   MISSED_AT,
   NO_TALLY,
   SWITCH_WARN_AT,
@@ -51,6 +52,9 @@ const AGENTS_PANE = 'subagent-gateway-agents'
 const entries = atom({ plugin: 'subagent-gateway', key: 'entries' } as const, [] as Entry[], { shape: 'entries-2' })
 // Turns subagent routing and the workers off; the main conversation is never routed.
 const isOff = atom({ plugin: 'subagent-gateway', key: 'isOff' } as const, false)
+// The hand-off line beside each prompt, on its own switch so it can be measured against its absence
+// while routing stays on (`/gateway handoff off`); scripts/model-mix.mjs splits runs by it.
+const isHandoffQuiet = atom({ plugin: 'subagent-gateway', key: 'isHandoffQuiet' } as const, false)
 const usage = atom({ plugin: 'subagent-gateway', key: 'usage' } as const, null as Usage | null, { shape: 'usage-1' })
 const agents = atom({ plugin: 'subagent-gateway', key: 'agents' } as const, {} as Record<string, SpawnedAgent>, { shape: 'agents-2' })
 const isCompacting = atom({ plugin: 'subagent-gateway', key: 'isCompacting' } as const, false)
@@ -356,7 +360,7 @@ export const register: Register = on => {
   on('agent.spawn', async ($, e, next) => {
     const route =
       e.model || e.fork || e.workflow || e.resume || e.isTeammate || (await read($, isOff)) ? null : routeAgent(e.subagentType, `${e.description} ${e.prompt}`)
-    const result = await next(route ? { ...e, model: route.model } : e)
+    const result = await next(route ? { ...e, model: route.model, prompt: briefed(e.prompt) } : e)
     if (!result.agentId) return result
 
     const now = await $.clock.now()
@@ -533,6 +537,12 @@ export const register: Register = on => {
       return { text: `Workers and subagent routing ${arg}.` }
     }
 
+    if (arg === 'handoff off' || arg === 'handoff on') {
+      await update($, isHandoffQuiet, () => arg === 'handoff off')
+
+      return { text: `Hand-off line ${arg.slice('handoff '.length)}; workers and routing unchanged.` }
+    }
+
     if (arg === 'agents' || arg.startsWith('agents ')) {
       await update($, agentFilter, () => arg.slice('agents'.length).trim())
       await refresh($)
@@ -565,9 +575,9 @@ export const register: Register = on => {
       $.ui.toast(`${modelLabel(picked.model)} re-reads all ${tokenText(tokens)} tokens of this conversation. /compact first, or start a new session.`)
     }
 
-    // The hand-off rule rides beside each prompt (about 70 tokens): a plugin that
-    // composes first can stop a system-prompt section or a context block from arriving.
-    const context = (await read($, isOff)) ? e.context : [...(e.context ?? []), HANDOFF_RULE]
+    // The hand-off rule (about 95 tokens) and, past COMPACT_AT, the long-context rule ride beside each prompt.
+    const added = (await read($, isOff)) ? [] : promptContext(tokens, await read($, isHandoffQuiet))
+    const context = added.length ? [...(e.context ?? []), ...added] : e.context
 
     return next({ ...e, ...(picked ? { text: picked.text } : {}), ...(context ? { context } : {}) })
   }).catch((_$, e, next) => next(e))

@@ -47,9 +47,27 @@ Claude hands them work when the task matches; while the gateway is on, one line 
 
 A refused call is never run, and a worker that tried one is not counted as a hand-off.
 
+**Workers stop early.** Each one has a cap of 8 turns, is told to stop as soon as it can answer and to reply in under 150 words, and the shell workers grep before they read, read long files in slices and cut long output with `head`. A worker re-reads its own context on every turn, so one that keeps going costs more with each step; uncapped workers measured on 2026-11-29 grew to 370–420K tokens.
+
 ### Cheaper models for the built-in agents
 
-`Explore` runs on Haiku and `general-purpose` on Sonnet, both at medium effort. A `general-purpose` task that only looks (find, list, summarize…) and asks for no change runs on Haiku. Forks, teammates and agents that name their own model are left alone.
+`Explore` runs on Haiku and `general-purpose` on Sonnet, both at medium effort. A `general-purpose` task that only looks (find, list, summarize…) and asks for no change runs on Haiku. Forks, teammates and agents that name their own model are left alone. Each agent it routes is also told to stop as soon as it can answer and to reply in under 500 words: a plugin can't give a built-in agent a turn cap, so the cap rides in its brief.
+
+### Where Haiku stops and Sonnet starts
+
+- **Haiku does retrieval:** find, read, summarize, list. Every worker above, `Explore`, and look-only `general-purpose` tasks.
+- **Sonnet does judgment:** is this path reachable, is this divergence real, does this finding survive review.
+
+Evidence so far: on 2026-11-29, 3 source audits of the NestJS Node adapters needed reachability judgment and ran on Sonnet. That is judgment work, routed by hand; no Haiku run was measured falling short.
+
+The line moves on evidence, not argument. When a Haiku answer has to be redone or overridden by Sonnet or Opus on the same question, the main thread records it:
+
+```
+node scripts/record-escalation.mjs --task reachability-audit --worker subagent-gateway:repo-searcher \
+  --why "listed call sites but could not say which were reachable" --fixed-by sonnet
+```
+
+`node scripts/model-mix.mjs` prints the escalation rate per worker and per task type next to the Haiku share: escalations over that worker's Haiku runs. **A task type whose rate goes above 10%, over at least 20 Haiku runs, moves up a tier**, and the report marks it. Records stay in `~/.claude/subagent-gateway/escalations.jsonl` on your machine.
 
 ### The Agents view
 
@@ -76,7 +94,7 @@ Click the ⬡ chip, or run `/gateway agents`. Every agent in the session as a li
 - **⬡ chip:** the newest running agent, its model, its run time, and how many more run. Click it for the Agents view.
 - **prompt / today:** tokens the workers kept out of your conversation, next to what all subagents kept out.
 - **5h / Week:** your usage limits; `→ out 15:40` when this pace would use a limit up before it resets.
-- **⟲ Ctx:** how full the context is. Click it to compact.
+- **⟲ Ctx:** how full the context is. Click it to compact. Past 150K tokens a line rides beside each prompt telling Claude to finish the current step, write what is left to a hand-off file and suggest a new session or `/compact`, until the conversation is compacted.
 
 The Savings pane (`/gateway`, or the Savings button) shows today, the last 7 days and all time, a 14-day trend, worker runs, other agent runs and missed hand-offs, each prompt of this session, savings per agent type, and your limits with the forecast.
 
@@ -89,13 +107,13 @@ The Savings pane (`/gateway`, or the Savings button) shows today, the last 7 day
 
 ## Commands and prefixes
 
-- `/gateway`: the Savings pane. `/gateway agents [word]`: the Agents view, filtered by the word. `/gateway off` and `/gateway on`: turn the workers and subagent routing off or on.
+- `/gateway`: the Savings pane. `/gateway agents [word]`: the Agents view, filtered by the word. `/gateway off` and `/gateway on`: turn the workers and subagent routing off or on. `/gateway handoff off` and `/gateway handoff on`: drop or restore only the hand-off line added beside each prompt, with workers and routing left on, to measure whether it earns its tokens.
 - Start a prompt with `o `, `s ` or `h ` to run that one prompt on Opus, Sonnet or Haiku. The next prompt goes back to your model. Past 50K tokens of context you get a warning, because the switch re-reads everything.
 
 ## Privacy and cost
 
 - **Nothing leaves your machine.** The plugin makes no network or model calls of its own. Savings history is one row of counts per day, in `~/.claude/plugins/store/subagent-gateway_*.json`. No prompt text, file content or file name is stored there. Delete that file to clear the history.
-- **Latency:** its hooks take about 0.3 ms per tool call (measured in the plugin's test harness, which adds overhead of its own). The hand-off line beside each prompt is about 70 tokens.
+- **Latency:** its hooks take about 0.3 ms per tool call (measured in the plugin's test harness, which adds overhead of its own). The hand-off line beside each prompt is about 95 tokens.
 
 ## FAQ
 

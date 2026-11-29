@@ -4,7 +4,7 @@ const { WORKERS } = await import('../hooks/rules.ts')
 const check = process.argv.includes('--check')
 let stale = []
 for (const w of WORKERS) {
-  const lines = ['---', `name: ${w.name}`, `description: ${JSON.stringify(w.description)}`, `model: ${w.model}`, `effort: ${w.effort}`]
+  const lines = ['---', `name: ${w.name}`, `description: ${JSON.stringify(w.description)}`, `model: ${w.model}`, `effort: ${w.effort}`, `maxTurns: ${w.maxTurns}`]
   if (w.tools) lines.push(`tools: ${w.tools.join(', ')}`)
   if (w.disallowedTools) lines.push(`disallowedTools: ${w.disallowedTools.join(', ')}`)
   const text = [...lines, '---', '', w.prompt, ''].join('\n')

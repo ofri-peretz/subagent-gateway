@@ -31,7 +31,8 @@ const AGENT_MODELS: Record<string, string> = {
   'general-purpose': 'sonnet',
 }
 
-// A task that only asks to look: Haiku reads as well as Sonnet and costs a fraction.
+// A task that only asks to look: retrieval, which Haiku does at a fraction of Sonnet's cost.
+// Judgment (reachability, is a finding real) stays on Sonnet. Escalations measure the line: README.
 // Any word about changing something keeps it on Sonnet.
 const LOOK_WORDS = /\b(find|search|where|list|locate|look up|summari[sz]e|read|which|grep|show)\b/i
 const CHANGE_WORDS = /\b(edit|fix|write|implement|change|update|refactor|add|remove|delete|create|commit|push|rename|migrate|build|install|run)\b/i
@@ -56,50 +57,55 @@ export const WORKERS = [
     description:
       'Use first for any search: finding files, usages, definitions or specs across the repository, instead of reading them in the main conversation. Reports path:line with a short note. Read-only.',
     prompt:
-      'Search the repository for what you are asked. Report each match as path:line with a one-line note. Do not edit files. Keep the report short: no file dumps.',
+      'Search the repository for what you are asked. Report each match as path:line with a one-line note. Do not edit files. Keep the report short: no file dumps. Grep before you read; read a long file with offset and limit, never whole, and pipe long command output through head -100. Stop as soon as you can answer. Reply in under 150 words.',
     tools: ['Read', 'Grep', 'Glob', 'Bash'],
     model: 'haiku',
     effort: 'low',
+    maxTurns: 8,
   },
   {
     name: 'log-reader',
     description:
       'Use first for any log: test output, CI or Cypress logs, a log file or URL. Reports each failing case with its file, test name and first error line. Read-only.',
     prompt:
-      'Read the logs you are given. For each failure, report the file, the test name and the first error line. Do not edit files. Keep the report short.',
+      'Read the logs you are given. For each failure, report the file, the test name and the first error line. Do not edit files. Keep the report short. Grep before you read; read a long file with offset and limit, never whole, and pipe long command output through head -100. Stop as soon as you can answer. Reply in under 150 words.',
     tools: ['Read', 'Grep', 'Glob', 'Bash'],
     model: 'haiku',
     effort: 'low',
+    maxTurns: 8,
   },
   {
     name: 'test-runner',
     description:
       'Use first whenever tests need to run and only the result matters: Vitest, Jest, Cypress, Newman or npm test. Reports totals and the first error of each failure. Never edits files.',
     prompt:
-      'Run the tests you are asked to run, once, with the command you are given or the project\'s usual one. Report the totals, then each failing test with its file and first error line. Do not edit files and do not try to fix anything. Keep the report short: no full output.',
+      'Run the tests you are asked to run, once, with the command you are given or the project\'s usual one. Report the totals, then each failing test with its file and first error line. Do not edit files and do not try to fix anything. Keep the report short: no full output. Stop as soon as you can answer. Reply in under 150 words.',
     tools: ['Bash', 'Read', 'Grep', 'Glob'],
     model: 'haiku',
     effort: 'low',
+    maxTurns: 8,
   },
   {
     name: 'docs-reader',
     description:
       'Use first when an answer is in documentation or on the web: fetches the page or searches, and answers one question with its source. Read-only.',
     prompt:
-      'Find the answer to the question you are asked in the pages you are given, or search for them. Reply with the answer, the facts it rests on and the source URL. Do not paste whole pages.',
+      'Find the answer to the question you are asked in the pages you are given, or search for them. Reply with the answer, the facts it rests on and the source URL. Do not paste whole pages. Stop as soon as you can answer. Reply in under 150 words.',
     tools: ['WebFetch', 'WebSearch', 'Read'],
     model: 'haiku',
     effort: 'low',
+    maxTurns: 8,
   },
   {
     name: 'diff-reader',
     description:
       'Use first to understand a git diff, branch or pull request before reviewing or describing it: lists each changed file and what changed. Read-only.',
     prompt:
-      'Read the diff, branch or pull request you are pointed at (git diff, git log, gh pr diff). List each changed file with one or two lines on what changed. Do not edit files, commit or push. Keep the summary short.',
+      'Read the diff, branch or pull request you are pointed at (git diff, git log, gh pr diff). List each changed file with one or two lines on what changed. Do not edit files, commit or push. Keep the summary short. Grep before you read; read a long file with offset and limit, never whole, and pipe long command output through head -100. Stop as soon as you can answer. Reply in under 150 words.',
     tools: ['Bash', 'Read', 'Grep', 'Glob'],
     model: 'haiku',
     effort: 'low',
+    maxTurns: 8,
   },
   {
     // No tool list: the Atlassian tools are named differently on each machine,
@@ -109,10 +115,11 @@ export const WORKERS = [
     description:
       'Use first to read a Jira ticket or Confluence page: returns summary, status, acceptance criteria, decisions and open questions. Read-only.',
     prompt:
-      'Read the Jira ticket or Confluence page you are given, with its comments, using the Atlassian tools. Report the summary, status, acceptance criteria, decisions and open questions. Do not change, comment on or transition anything.',
+      'Read the Jira ticket or Confluence page you are given, with its comments, using the Atlassian tools. Report the summary, status, acceptance criteria, decisions and open questions. Do not change, comment on or transition anything. Stop as soon as you can answer. Reply in under 150 words.',
     disallowedTools: ['Edit', 'Write', 'NotebookEdit', 'Bash'],
     model: 'haiku',
     effort: 'low',
+    maxTurns: 8,
   },
   {
     // Like ticket-reader, it gets the parent's tools: connected tools have a name per machine.
@@ -120,10 +127,11 @@ export const WORKERS = [
     description:
       'Use first to search or read mail, Slack, analytics, log services or other connected (MCP) tools: returns only what answers the question. Read-only.',
     prompt:
-      'Use the connected tools you are given only to search, list, get or read. Answer the question with the few facts that matter, each with where it came from (thread, message, query). Do not send, label, edit, create or delete anything.',
+      'Use the connected tools you are given only to search, list, get or read. Answer the question with the few facts that matter, each with where it came from (thread, message, query). Do not send, label, edit, create or delete anything. Stop as soon as you can answer. Reply in under 150 words.',
     disallowedTools: ['Edit', 'Write', 'NotebookEdit', 'Bash'],
     model: 'haiku',
     effort: 'low',
+    maxTurns: 8,
   },
 ] as const
 
@@ -249,7 +257,7 @@ export const isPolling = (command: string) => POLL.test(command)
 export const FAN_OUT_AT = 6
 export const HEAVY_AT = 3
 
-// Added to the main conversation's system prompt while the gateway is on.
+// Added beside each prompt (a context block, about 95 tokens) while the gateway is on.
 export const HANDOFF_RULE =
   'Hand reading to the subagent-gateway workers: searches to repo-searcher, logs to log-reader, test runs to test-runner, docs and the web to docs-reader, diffs and pull requests to diff-reader, Jira and Confluence to ticket-reader, mail, Slack and other connected tools to mcp-reader. Run independent ones in parallel. Read in this conversation only the files you are about to change.'
 
@@ -399,6 +407,20 @@ export function durationText(ms: number): string {
 // warns that the other model re-reads the whole conversation.
 export const COMPACT_AT = 150_000
 export const SWITCH_WARN_AT = 50_000
+
+// Past COMPACT_AT every step re-reads the whole conversation, so the guard rides beside each prompt
+// until it compacts: a toast is seen once, a line in context is acted on.
+export const LONG_CONTEXT_RULE =
+  'This conversation is past 150K tokens and every step re-reads all of it. Finish the current step, write what is left to a hand-off file, and tell the user to start a new session from that file or run /compact.'
+
+export const promptContext = (contextTokens: number, isHandoffQuiet: boolean) => [
+  ...(isHandoffQuiet ? [] : [HANDOFF_RULE]),
+  ...(contextTokens >= COMPACT_AT ? [LONG_CONTEXT_RULE] : []),
+]
+
+// A routed built-in agent can't be given a turn cap from here, so it gets the stop rule in its brief.
+const STOP_RULE = 'Stop as soon as you can answer. Reply in under 500 words.'
+export const briefed = (prompt: string) => (prompt.includes(STOP_RULE) ? prompt : `${prompt}\n\n${STOP_RULE}`)
 
 // A short display name for a model alias or full id.
 export function modelLabel(model: string): string {
