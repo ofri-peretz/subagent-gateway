@@ -3,6 +3,7 @@
   "private": true,
   "description": "Git hooks only. The plugin itself has no dependencies; this file exists so lefthook and commitlint run the hookset presets.",
   "scripts": {
+    "test": "claude plugin validate --strict . && claude plugin test .",
     "prepare": "lefthook install || true",
     "hook:staged": "sh -c 'node --experimental-strip-types scripts/agents.mjs --check' hook-staged",
     "hook:verify": "npm run lint:guidance && claude plugin validate --strict . && claude plugin test .",
