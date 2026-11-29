@@ -256,7 +256,7 @@ export const isPolling = (command: string) => POLL.test(command)
 export const FAN_OUT_AT = 6
 export const HEAVY_AT = 3
 
-// Added to the main conversation's system prompt while the gateway is on.
+// Added beside each prompt (a context block, about 95 tokens) while the gateway is on.
 export const HANDOFF_RULE =
   'Hand reading to the subagent-gateway workers: searches to repo-searcher, logs to log-reader, test runs to test-runner, docs and the web to docs-reader, diffs and pull requests to diff-reader, Jira and Confluence to ticket-reader, mail, Slack and other connected tools to mcp-reader. Run independent ones in parallel. Read in this conversation only the files you are about to change.'
 
@@ -406,6 +406,20 @@ export function durationText(ms: number): string {
 // warns that the other model re-reads the whole conversation.
 export const COMPACT_AT = 150_000
 export const SWITCH_WARN_AT = 50_000
+
+// Past COMPACT_AT every step re-reads the whole conversation, so the guard rides beside each prompt
+// until it compacts: a toast is seen once, a line in context is acted on.
+export const LONG_CONTEXT_RULE =
+  'This conversation is past 150K tokens and every step re-reads all of it. Finish the current step, write what is left to a hand-off file, and tell the user to start a new session from that file or run /compact.'
+
+export const promptContext = (contextTokens: number, isHandoffQuiet: boolean) => [
+  ...(isHandoffQuiet ? [] : [HANDOFF_RULE]),
+  ...(contextTokens >= COMPACT_AT ? [LONG_CONTEXT_RULE] : []),
+]
+
+// A routed built-in agent can't be given a turn cap from here, so it gets the stop rule in its brief.
+const STOP_RULE = 'Stop as soon as you can answer. Reply in under 500 words.'
+export const briefed = (prompt: string) => (prompt.includes(STOP_RULE) ? prompt : `${prompt}\n\n${STOP_RULE}`)
 
 // A short display name for a model alias or full id.
 export function modelLabel(model: string): string {

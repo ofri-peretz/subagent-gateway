@@ -51,7 +51,7 @@ A refused call is never run, and a worker that tried one is not counted as a han
 
 ### Cheaper models for the built-in agents
 
-`Explore` runs on Haiku and `general-purpose` on Sonnet, both at medium effort. A `general-purpose` task that only looks (find, list, summarize…) and asks for no change runs on Haiku. Forks, teammates and agents that name their own model are left alone.
+`Explore` runs on Haiku and `general-purpose` on Sonnet, both at medium effort. A `general-purpose` task that only looks (find, list, summarize…) and asks for no change runs on Haiku. Forks, teammates and agents that name their own model are left alone. Each agent it routes is also told to stop as soon as it can answer and to reply in under 500 words: a plugin can't give a built-in agent a turn cap, so the cap rides in its brief.
 
 ### The Agents view
 
@@ -78,7 +78,7 @@ Click the ⬡ chip, or run `/gateway agents`. Every agent in the session as a li
 - **⬡ chip:** the newest running agent, its model, its run time, and how many more run. Click it for the Agents view.
 - **prompt / today:** tokens the workers kept out of your conversation, next to what all subagents kept out.
 - **5h / Week:** your usage limits; `→ out 15:40` when this pace would use a limit up before it resets.
-- **⟲ Ctx:** how full the context is. Click it to compact.
+- **⟲ Ctx:** how full the context is. Click it to compact. Past 150K tokens a line rides beside each prompt telling Claude to finish the current step, write what is left to a hand-off file and suggest a new session or `/compact`, until the conversation is compacted.
 
 The Savings pane (`/gateway`, or the Savings button) shows today, the last 7 days and all time, a 14-day trend, worker runs, other agent runs and missed hand-offs, each prompt of this session, savings per agent type, and your limits with the forecast.
 
@@ -97,7 +97,7 @@ The Savings pane (`/gateway`, or the Savings button) shows today, the last 7 day
 ## Privacy and cost
 
 - **Nothing leaves your machine.** The plugin makes no network or model calls of its own. Savings history is one row of counts per day, in `~/.claude/plugins/store/subagent-gateway_*.json`. No prompt text, file content or file name is stored there. Delete that file to clear the history.
-- **Latency:** its hooks take about 0.3 ms per tool call (measured in the plugin's test harness, which adds overhead of its own). The hand-off line beside each prompt is about 70 tokens.
+- **Latency:** its hooks take about 0.3 ms per tool call (measured in the plugin's test harness, which adds overhead of its own). The hand-off line beside each prompt is about 95 tokens.
 
 ## FAQ
 
