@@ -53,6 +53,22 @@ A refused call is never run, and a worker that tried one is not counted as a han
 
 `Explore` runs on Haiku and `general-purpose` on Sonnet, both at medium effort. A `general-purpose` task that only looks (find, list, summarize…) and asks for no change runs on Haiku. Forks, teammates and agents that name their own model are left alone. Each agent it routes is also told to stop as soon as it can answer and to reply in under 500 words: a plugin can't give a built-in agent a turn cap, so the cap rides in its brief.
 
+### Where Haiku stops and Sonnet starts
+
+- **Haiku does retrieval:** find, read, summarize, list. Every worker above, `Explore`, and look-only `general-purpose` tasks.
+- **Sonnet does judgment:** is this path reachable, is this divergence real, does this finding survive review.
+
+Evidence so far: on 2026-11-29, 3 source audits of the NestJS Node adapters needed reachability judgment and ran on Sonnet. That is judgment work, routed by hand; no Haiku run was measured falling short.
+
+The line moves on evidence, not argument. When a Haiku answer has to be redone or overridden by Sonnet or Opus on the same question, the main thread records it:
+
+```
+node scripts/record-escalation.mjs --task reachability-audit --worker subagent-gateway:repo-searcher \
+  --why "listed call sites but could not say which were reachable" --fixed-by sonnet
+```
+
+`node scripts/model-mix.mjs` prints the escalation rate per worker and per task type next to the Haiku share: escalations over that worker's Haiku runs. **A task type whose rate goes above 10%, over at least 20 Haiku runs, moves up a tier**, and the report marks it. Records stay in `~/.claude/subagent-gateway/escalations.jsonl` on your machine.
+
 ### The Agents view
 
 Click the ⬡ chip, or run `/gateway agents`. Every agent in the session as a live tree: subagents, the sub-agents they started, and teammates. Each row shows the model, status, run time, new tokens so far, context size, the tool it is running now and the files it edited. `/gateway agents login` shows only the agents whose task, type or files mention "login".

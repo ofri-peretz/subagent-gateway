@@ -31,7 +31,8 @@ const AGENT_MODELS: Record<string, string> = {
   'general-purpose': 'sonnet',
 }
 
-// A task that only asks to look: Haiku reads as well as Sonnet and costs a fraction.
+// A task that only asks to look: retrieval, which Haiku does at a fraction of Sonnet's cost.
+// Judgment (reachability, is a finding real) stays on Sonnet. Escalations measure the line: README.
 // Any word about changing something keeps it on Sonnet.
 const LOOK_WORDS = /\b(find|search|where|list|locate|look up|summari[sz]e|read|which|grep|show)\b/i
 const CHANGE_WORDS = /\b(edit|fix|write|implement|change|update|refactor|add|remove|delete|create|commit|push|rename|migrate|build|install|run)\b/i
