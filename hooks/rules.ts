@@ -56,50 +56,55 @@ export const WORKERS = [
     description:
       'Use first for any search: finding files, usages, definitions or specs across the repository, instead of reading them in the main conversation. Reports path:line with a short note. Read-only.',
     prompt:
-      'Search the repository for what you are asked. Report each match as path:line with a one-line note. Do not edit files. Keep the report short: no file dumps.',
+      'Search the repository for what you are asked. Report each match as path:line with a one-line note. Do not edit files. Keep the report short: no file dumps. Grep before you read; read a long file with offset and limit, never whole, and pipe long command output through head -100. Stop as soon as you can answer. Reply in under 150 words.',
     tools: ['Read', 'Grep', 'Glob', 'Bash'],
     model: 'haiku',
     effort: 'low',
+    maxTurns: 8,
   },
   {
     name: 'log-reader',
     description:
       'Use first for any log: test output, CI or Cypress logs, a log file or URL. Reports each failing case with its file, test name and first error line. Read-only.',
     prompt:
-      'Read the logs you are given. For each failure, report the file, the test name and the first error line. Do not edit files. Keep the report short.',
+      'Read the logs you are given. For each failure, report the file, the test name and the first error line. Do not edit files. Keep the report short. Grep before you read; read a long file with offset and limit, never whole, and pipe long command output through head -100. Stop as soon as you can answer. Reply in under 150 words.',
     tools: ['Read', 'Grep', 'Glob', 'Bash'],
     model: 'haiku',
     effort: 'low',
+    maxTurns: 8,
   },
   {
     name: 'test-runner',
     description:
       'Use first whenever tests need to run and only the result matters: Vitest, Jest, Cypress, Newman or npm test. Reports totals and the first error of each failure. Never edits files.',
     prompt:
-      'Run the tests you are asked to run, once, with the command you are given or the project\'s usual one. Report the totals, then each failing test with its file and first error line. Do not edit files and do not try to fix anything. Keep the report short: no full output.',
+      'Run the tests you are asked to run, once, with the command you are given or the project\'s usual one. Report the totals, then each failing test with its file and first error line. Do not edit files and do not try to fix anything. Keep the report short: no full output. Stop as soon as you can answer. Reply in under 150 words.',
     tools: ['Bash', 'Read', 'Grep', 'Glob'],
     model: 'haiku',
     effort: 'low',
+    maxTurns: 8,
   },
   {
     name: 'docs-reader',
     description:
       'Use first when an answer is in documentation or on the web: fetches the page or searches, and answers one question with its source. Read-only.',
     prompt:
-      'Find the answer to the question you are asked in the pages you are given, or search for them. Reply with the answer, the facts it rests on and the source URL. Do not paste whole pages.',
+      'Find the answer to the question you are asked in the pages you are given, or search for them. Reply with the answer, the facts it rests on and the source URL. Do not paste whole pages. Stop as soon as you can answer. Reply in under 150 words.',
     tools: ['WebFetch', 'WebSearch', 'Read'],
     model: 'haiku',
     effort: 'low',
+    maxTurns: 8,
   },
   {
     name: 'diff-reader',
     description:
       'Use first to understand a git diff, branch or pull request before reviewing or describing it: lists each changed file and what changed. Read-only.',
     prompt:
-      'Read the diff, branch or pull request you are pointed at (git diff, git log, gh pr diff). List each changed file with one or two lines on what changed. Do not edit files, commit or push. Keep the summary short.',
+      'Read the diff, branch or pull request you are pointed at (git diff, git log, gh pr diff). List each changed file with one or two lines on what changed. Do not edit files, commit or push. Keep the summary short. Grep before you read; read a long file with offset and limit, never whole, and pipe long command output through head -100. Stop as soon as you can answer. Reply in under 150 words.',
     tools: ['Bash', 'Read', 'Grep', 'Glob'],
     model: 'haiku',
     effort: 'low',
+    maxTurns: 8,
   },
   {
     // No tool list: the Atlassian tools are named differently on each machine,
@@ -109,10 +114,11 @@ export const WORKERS = [
     description:
       'Use first to read a Jira ticket or Confluence page: returns summary, status, acceptance criteria, decisions and open questions. Read-only.',
     prompt:
-      'Read the Jira ticket or Confluence page you are given, with its comments, using the Atlassian tools. Report the summary, status, acceptance criteria, decisions and open questions. Do not change, comment on or transition anything.',
+      'Read the Jira ticket or Confluence page you are given, with its comments, using the Atlassian tools. Report the summary, status, acceptance criteria, decisions and open questions. Do not change, comment on or transition anything. Stop as soon as you can answer. Reply in under 150 words.',
     disallowedTools: ['Edit', 'Write', 'NotebookEdit', 'Bash'],
     model: 'haiku',
     effort: 'low',
+    maxTurns: 8,
   },
   {
     // Like ticket-reader, it gets the parent's tools: connected tools have a name per machine.
@@ -120,10 +126,11 @@ export const WORKERS = [
     description:
       'Use first to search or read mail, Slack, analytics, log services or other connected (MCP) tools: returns only what answers the question. Read-only.',
     prompt:
-      'Use the connected tools you are given only to search, list, get or read. Answer the question with the few facts that matter, each with where it came from (thread, message, query). Do not send, label, edit, create or delete anything.',
+      'Use the connected tools you are given only to search, list, get or read. Answer the question with the few facts that matter, each with where it came from (thread, message, query). Do not send, label, edit, create or delete anything. Stop as soon as you can answer. Reply in under 150 words.',
     disallowedTools: ['Edit', 'Write', 'NotebookEdit', 'Bash'],
     model: 'haiku',
     effort: 'low',
+    maxTurns: 8,
   },
 ] as const
 

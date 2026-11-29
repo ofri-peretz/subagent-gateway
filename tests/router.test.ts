@@ -33,6 +33,16 @@ test('the workers are Haiku agents that say when to use them', async () => {
   expect(isWorker('Explore')).toBe(false)
 })
 
+// A worker with no turn cap or stop rule kept re-reading its own context: on 2026-11-29
+// subagents grew to 370-420k tokens and averaged ~210k per call.
+test('workers stop early: a turn cap, a stop rule and a word cap on the report', async () => {
+  for (const worker of WORKERS) {
+    expect(worker.maxTurns).toBeLessThanOrEqual(8)
+    expect(worker.prompt).toContain('Stop as soon as you can answer')
+    expect(worker.prompt).toMatch(/under \d+ words/)
+  }
+})
+
 test('reading workers run reads and refuse writes, chains and redirects', async () => {
   expect(checkWorkerCall('subagent-gateway:repo-searcher', 'Bash', 'rg -n useState src')).toBe(null)
   expect(checkWorkerCall('subagent-gateway:diff-reader', 'Bash', 'git diff master | head -200')).toBe(null)
