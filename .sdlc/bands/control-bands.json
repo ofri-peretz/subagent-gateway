@@ -1,0 +1,10 @@
+{
+  "bands": [
+    {
+      "id": "agents-read-only",
+      "baseline": 7,
+      "worse": "lower",
+      "measured": "2026-11-29"
+    }
+  ]
+}
