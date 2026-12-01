@@ -1,5 +1,5 @@
 {
-  "mutate": ["hooks/rules.ts"],
+  "mutate": ["hooks/rules.ts", "scripts/model-mix-core.mjs"],
   "testRunner": "command",
   "commandRunner": { "command": "claude plugin test ." },
   "concurrency": 4
