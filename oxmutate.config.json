@@ -1,0 +1,6 @@
+{
+  "mutate": ["hooks/rules.ts"],
+  "testRunner": "command",
+  "commandRunner": { "command": "claude plugin test ." },
+  "concurrency": 4
+}

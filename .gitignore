@@ -1,3 +1,6 @@
 node_modules/
 # MCP server indexes, rebuilt per session by .claude/hooks (hookset)
 .codegraph/
+# oxmutate: the per-worker sandboxes and its reports (scripts/hook-mutation.sh)
+.oxmutate-tmp/
+reports/
