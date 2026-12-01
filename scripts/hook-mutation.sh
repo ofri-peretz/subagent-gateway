@@ -1,7 +1,8 @@
 #!/usr/bin/env sh
 # The changed-lines mutation lane: hookset's mutation station (`hook:mutation`, pre-push).
 #
-# When hooks/rules.ts changed since the base, oxmutate mutates only its changed lines and runs
+# When hooks/rules.ts or scripts/model-mix-core.mjs changed since the base, oxmutate mutates only
+# their changed lines and runs
 # `claude plugin test .` against each mutant (oxmutate.config.json). A surviving mutant is a
 # changed line no test notices. scripts/mutation-lock.mjs (CI) keeps this wired.
 #
@@ -16,6 +17,7 @@ set -eu
 for name in $(env | sed -n 's/^\(GIT_[A-Z_]*\)=.*/\1/p'); do unset "$name"; done
 cd "$(dirname "$0")/.."
 
+files="hooks/rules.ts scripts/model-mix-core.mjs"
 base=${MUTATION_BASE:-origin/main}
 mode=${MUTATION_MODE:-observe}
 case "$mode" in
@@ -28,10 +30,11 @@ if ! git rev-parse --verify --quiet "$base" >/dev/null; then
   echo "hook:mutation: base '$base' does not resolve. fix: git fetch origin main, or set MUTATION_BASE." >&2
   exit 2
 fi
-if [ -z "$(git diff --name-only "$(git merge-base "$base" HEAD)" -- hooks/rules.ts)" ]; then
-  echo "hook:mutation: hooks/rules.ts did not change since $base; nothing to mutate."
+# shellcheck disable=SC2086
+if [ -z "$(git diff --name-only "$(git merge-base "$base" HEAD)" -- $files)" ]; then
+  echo "hook:mutation: $files did not change since $base; nothing to mutate."
   exit 0
 fi
-echo "hook:mutation: hooks/rules.ts, the lines changed since $base ($mode)"
+echo "hook:mutation: $files, the lines changed since $base ($mode)"
 # shellcheck disable=SC2086
 npx --no oxmutate run --since "$base" $brk
