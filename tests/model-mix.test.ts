@@ -69,3 +69,71 @@ test('escalation rate is escalations over the Haiku runs of the worker, and move
   expect(e.byTask['reachability-audit']?.rate).toBe(0.15)
   expect(escalationRates(runs, [esc]).byTask['reachability-audit']?.moveUp).toBe(false)
 })
+
+// The tests below each pin a line that mutation testing (oxmutate on scripts/model-mix-core.mjs)
+// showed no earlier test noticed.
+
+test('a run reads past blank and broken lines and counts only assistant requests', async () => {
+  const lines = [
+    '',
+    '{not json',
+    line({ type: 'user', timestamp: '2026-11-25T10:00:00Z', message: { usage: { input_tokens: 500 }, content: [{ type: 'text', text: 'I could not wait.' }] } }),
+    line({ type: 'assistant', message: { model: 'claude-sonnet-5-5', usage: { output_tokens: 7 }, content: [{ type: 'text', text: 'Done.' }] } }),
+  ]
+  expect(runOf({ agentType: 'general-purpose', finished: true }, lines)).toEqual({ day: '2026-11-25', type: 'general-purpose', model: 'sonnet', tokens: 7, empty: false })
+})
+
+test('a run keeps its real model over a later synthetic or model-less request, and falls back to the meta', async () => {
+  const start = line({ type: 'user', timestamp: '2026-11-25T10:00:00Z' })
+  const said = (model?: string) => line({ type: 'assistant', message: { model, content: [] } })
+  expect(runOf({}, [start, said('claude-haiku-5-5'), said('<synthetic>'), said()])?.model).toBe('haiku')
+  expect(runOf({ model: 'claude-opus-5-5' }, [start, said()])?.model).toBe('opus')
+  // No family in the name, no agent type: both say unknown rather than guess.
+  expect(runOf({}, [start, said('gpt-5')])).toEqual({ day: '2026-11-25', type: 'unknown', model: 'unknown', tokens: 0, empty: false })
+})
+
+test('emptiness reads the last text the run said, across its text blocks, within its last 600 characters', async () => {
+  const start = line({ type: 'user', timestamp: '2026-11-25T10:00:00Z' })
+  const said = (...texts: string[]) => line({ type: 'assistant', message: { model: 'claude-haiku-5-5', content: texts.map(text => ({ type: 'text', text })) } })
+  const read = { type: 'tool_use', name: 'Read', input: {} }
+  const toolOnly = line({ type: 'assistant', message: { model: 'claude-haiku-5-5', content: [read, read] } })
+  const empty = (...lines: string[]) => runOf({ finished: true }, [start, ...lines])?.empty
+  // Parallel tool calls after the answer carry no text, so the answer stays the last thing said.
+  expect(empty(said('I could not read the logs.'), toolOnly)).toBe(true)
+  // Text blocks join with a space, so a phrase split across two blocks still reads.
+  expect(empty(said('The build', 'is blocked.'))).toBe(true)
+  // 601 characters: "unable to" starts one character before the window.
+  expect(empty(said(`unable to ${'x'.repeat(591)}`))).toBe(false)
+  expect(empty(said(`unable to ${'x'.repeat(590)}`))).toBe(true)
+})
+
+test('the summary of runs with no Haiku and no day has a zero share and no null day', async () => {
+  expect(summarize([]).haikuShare).toBe(0)
+  const s = summarize([{ day: null, type: 'Explore', model: 'sonnet', tokens: 1, empty: false }])
+  expect(s.haikuShare).toBe(0)
+  expect(s.byDay).toEqual({})
+})
+
+test('an escalation record says which field is wrong', async () => {
+  expect(escalationOf({ ...esc, fixedBy: 'opus', why: '  padded  ' })).toEqual({ ...esc, fixedBy: 'opus', why: 'padded' })
+  const refused: [unknown, RegExp][] = [
+    ['reachability-audit', /not an object/],
+    [{ ...esc, day: ['2026-11-25'] }, /day is not YYYY-MM-DD/],
+    [{ ...esc, day: '2026-11-25T00' }, /day is not YYYY-MM-DD/],
+    [{ ...esc, day: 'on 2026-11-25' }, /day is not YYYY-MM-DD/],
+    [{ ...esc, task: ['reachability-audit'] }, /task is not a kebab-case slug/],
+    [{ ...esc, task: 'reachability audit' }, /task is not a kebab-case slug/],
+    [{ ...esc, worker: undefined }, /worker is not an agent type/],
+    [{ ...esc, why: 5 }, /why is empty/],
+    [{ ...esc, fixedBy: 'haiku' }, /fixedBy is not one of sonnet, opus/],
+  ]
+  for (const [bad, why] of refused) expect(() => escalationOf(bad)).toThrow(why)
+})
+
+test('a rate exactly at the threshold does not move up, and a worker with no Haiku runs has no rate', async () => {
+  const runs = [...Array(20)].map(() => ({ day: '2026-11-25', type: 'subagent-gateway:repo-searcher', model: 'haiku', tokens: 1, empty: false }))
+  expect(escalationRates(runs, [esc, esc]).byWorker['subagent-gateway:repo-searcher']).toEqual({ escalations: 2, haikuRuns: 20, rate: 0.1, moveUp: false })
+  const none = escalationRates([], [esc])
+  expect(none.byWorker['subagent-gateway:repo-searcher']).toEqual({ escalations: 1, haikuRuns: 0, rate: null, moveUp: false })
+  expect(none.byTask['reachability-audit']).toEqual({ escalations: 1, haikuRuns: 0, rate: null, moveUp: false })
+})
