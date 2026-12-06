@@ -16,6 +16,8 @@ export default [
     // ESLint lints *.js, *.mjs and *.cjs by default; here they would only
     // report the main config's disable comments as unknown rules.
     ignores: [
+      // Vendored verbatim from mattpocock/skills (THIRD_PARTY_NOTICES.md); upstream wording, not ours.
+      "**/skills/{grill-me,grilling,domain-modeling}/**",
       "**/*.{js,mjs,cjs}",
       "**/node_modules/**",
       "**/dist/**",
