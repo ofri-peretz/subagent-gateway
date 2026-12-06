@@ -1,7 +1,8 @@
 # Third-party notices
 
-grill-me, grilling and domain-modeling are vendored unchanged (one provenance comment added) from
-https://github.com/mattpocock/skills at commit c31e1691f9d22911b0819d8bf8e4624fdf190a9f, under this license:
+grill-me, grilling and domain-modeling are vendored from
+<https://github.com/mattpocock/skills> at commit c31e1691f9d22911b0819d8bf8e4624fdf190a9f. Changes: one
+provenance comment, and a `text` language on three code fences so markdownlint passes. License:
 
 ```text
 MIT License
