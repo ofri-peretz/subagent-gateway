@@ -18,6 +18,10 @@ if (!/replz@1 scorecard\b[^\n]* --ci\b/.test(code)) problems.push('add --ci to t
 if (!/replz@1 scorecard\b[^\n]* --ratchet \.sdlc\/bands\/verification-scorecard\.json/.test(code)) problems.push('pass the band file to --ratchet')
 if (!code.includes('GH_TOKEN: ${{ github.token }}')) problems.push('pass GH_TOKEN to the score step')
 if (!/^\s+actions: read$/m.test(code)) problems.push('give the score job `actions: read`')
+// The 2026-11-30 run died in setup-node on a missing .nvmrc: every file the workflow names must exist.
+for (const [, file] of code.matchAll(/node-version-file:\s*(\S+)/g)) {
+  try { readFileSync(new URL(`../${file}`, import.meta.url)) } catch { problems.push(`${file} is named by node-version-file but does not exist`) }
+}
 if (typeof bands.minPassK !== 'number' || !(bands.minPassK > 0 && bands.minPassK <= 1)) problems.push('add a minPassK in (0, 1] to the band file')
 if (problems.length) {
   console.error(`the weekly scorecard does not hold pass^3:\n- ${problems.join('\n- ')}`)
