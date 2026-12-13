@@ -1,6 +1,6 @@
 ---
 name: verify
-description: Load this checkout's plugin in a real session and read the routed task's result, before committing.
+description: Load this checkout's plugin in a real session and read the routed task's result. Use before committing a change to an agent, skill or hook in this plugin.
 ---
 
 # Verify a change by running it
