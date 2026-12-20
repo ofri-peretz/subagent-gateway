@@ -477,17 +477,19 @@ function receiptProblem(message, dir) {
   return null;
 }
 
+/** Strips one pair of matching quotes around a path. */
+const unquote = (p) => p.replace(/^(['"])(.*)\1$/, "$2");
+
 /** The repo a `git commit` runs in: past `git -C X`, or the last `cd X` before it; else `dir`. */
 export function commitDir(command, dir) {
   const src = String(command ?? "");
   const at = src.search(/\bgit\b[^\n;&|]*\bcommit\b/);
   if (at === -1) return dir;
-  const unq = (p) => p.replace(/^(['"])(.*)\1$/, "$2");
   const c = /^git\s+-C\s+(\S+)/.exec(src.slice(at));
   const cds = [...src.slice(0, at).matchAll(/(?:^|[;&|(]\s*)cd\s+(\S+)/g)];
   let out = dir;
-  if (cds.length) out = posix.resolve(out, unq(cds.at(-1)[1]));
-  if (c) out = posix.resolve(out, unq(c[1]));
+  if (cds.length) out = posix.resolve(out, unquote(cds.at(-1)[1]));
+  if (c) out = posix.resolve(out, unquote(c[1]));
   return out;
 }
 
