@@ -477,9 +477,26 @@ function receiptProblem(message, dir) {
   return null;
 }
 
+/** Strips one pair of matching quotes around a path. */
+const unquote = (p) => p.replace(/^(['"])(.*)\1$/, "$2");
+
+/** The repo a `git commit` runs in: past `git -C X`, or the last `cd X` before it; else `dir`. */
+export function commitDir(command, dir) {
+  const src = String(command ?? "");
+  const at = src.search(/\bgit\b[^\n;&|]*\bcommit\b/);
+  if (at === -1) return dir;
+  const c = /^git\s+-C\s+(\S+)/.exec(src.slice(at));
+  const cds = [...src.slice(0, at).matchAll(/(?:^|[;&|(]\s*)cd\s+(\S+)/g)];
+  let out = dir;
+  if (cds.length) out = posix.resolve(out, unquote(cds.at(-1)[1]));
+  if (c) out = posix.resolve(out, unquote(c[1]));
+  return out;
+}
+
 /** The verdict for a `git commit` whose message the commit-msg stations would reject, or null. Never throws. */
 export function decideCommitMessage(command, dir) {
   try {
+    dir = commitDir(command, dir);
     const message = commitMessage(command, (f) => {
       try {
         return readFileSync(posix.isAbsolute(f) ? f : `${dir}/${f}`, "utf8");
@@ -705,6 +722,8 @@ async function selfTest() {
   const { rmSync } = await import("node:fs");
   rmSync(`${bare}/commitlint.config.mjs`);
   rmSync(`${bare}/package.json`);
+  if (decideCommitMessage(`cd ${bare} && git commit -m "feat(zzz): x"`, repo)) bad.push("should lint a `cd other && git commit` against the other repo's config");
+  if (decideCommitMessage(`git -C ${bare} commit -m "feat(zzz): x"`, repo)) bad.push("should lint a `git -C other commit` against the other repo's config");
   if (decideCommitMessage('git commit -m "feat(zzz): x"', bare)) bad.push("should allow a commit in a repo with no commitlint config or provedone station");
   rmSync(repo, { recursive: true, force: true });
   rmSync(bare, { recursive: true, force: true });
