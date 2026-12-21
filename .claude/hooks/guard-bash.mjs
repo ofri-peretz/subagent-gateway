@@ -242,7 +242,45 @@ function forcePushes(words) {
   );
 }
 
+const MERGING = new Set(["merge", "rebase", "cherry-pick", "revert", "am", "pull"]);
+
+/**
+ * A git command that bails out of a conflict or takes one side blind: `--abort`, `--skip`,
+ * `checkout|restore --ours|--theirs` on the whole tree, `-X ours|theirs` / `-s ours`. Or one that waits on a
+ * terminal the agent does not have: `mergetool`, `add -p|-i`, `rebase -i`.
+ * ponytail: stateless; `reset --hard` mid-merge needs the git dir and is left to the user-level guard.
+ */
+function bailsOrBlocks(words) {
+  const s = gitSub(words);
+  // `git` must be the command run (after VAR=x or a wrapper), not an argument: `echo git merge --abort`.
+  if (s === -1 || !words.slice(0, words.indexOf("git")).every((w) => w.includes("=") || /^(rtk|test-slot|command|env|sudo)$/.test(w))) return false;
+  const sub = words[s];
+  const args = words.slice(s + 1);
+  if (MERGING.has(sub) && args.includes("--abort")) return true;
+  if (/^(rebase|cherry-pick|revert|am)$/.test(sub) && args.includes("--skip")) return true;
+  if (sub === "rebase" && args.some((a) => /^(-i|--interactive)$/.test(a))) return true;
+  if ((sub === "checkout" || sub === "restore") && args.some((a) => a === "--ours" || a === "--theirs") && args.some((a) => a === "." || a === ":/")) return true;
+  if (MERGING.has(sub)) {
+    for (let i = 0; i < args.length; i++) {
+      const a = args[i];
+      if (/^--strategy-option=(ours|theirs)$/.test(a) || /^-X(ours|theirs)$/.test(a) || /^--strategy=ours$/.test(a) || /^-sours$/.test(a)) return true;
+      if ((a === "-X" || a === "--strategy-option") && /^(ours|theirs)$/.test(args[i + 1] ?? "")) return true;
+      if ((a === "-s" || a === "--strategy") && args[i + 1] === "ours") return true;
+    }
+  }
+  if (sub === "mergetool") return true;
+  return sub === "add" && args.some((a) => /^(-p|-i|--patch|--interactive)$/.test(a));
+}
+
 const RULES = [
+  {
+    id: "merge-bail",
+    test: (cmds) => cmds.some(bailsOrBlocks),
+    reason:
+      "Resolve the conflict through to a clean commit; never abort, skip, take one side for the whole tree, or open an interactive tool (there is no terminal). " +
+      "Per conflicted file read `git log --merge -p -- <file>` and the PRs behind both sides, keep both intents, then typecheck, tests, format, `git add <file>`, " +
+      "`git commit --no-edit` (or `GIT_EDITOR=true git rebase --continue`). Tree clean but CI still fails: reproduce the failing job locally and debug it.",
+  },
   {
     id: "no-verify",
     test: (cmds) => cmds.some(skipsHooks) || hooksOffInShell(cmds),
@@ -583,6 +621,23 @@ export const CASES = {
     "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null git push",
     "for i in 1 2 3; do gh pr checks 5; sleep 30; done",
     "watch -n 30 gh pr checks 5",
+    "git merge --abort",
+    "git -C ../x rebase --abort",
+    "cd a && git cherry-pick --abort",
+    "git rebase --skip",
+    "git cherry-pick --skip",
+    "git am --skip",
+    "git revert --skip",
+    "git checkout --theirs .",
+    "git restore --theirs .",
+    "git restore --ours -- :/",
+    "git checkout --ours -- :/",
+    "git merge -X ours origin/main",
+    "git pull --strategy-option=theirs",
+    "git merge -s ours origin/main",
+    "git mergetool",
+    "git add -p",
+    "git rebase -i origin/main",
   ],
   allow: [
     'git commit -m "docs: explain why --no-verify is banned"',
@@ -608,6 +663,14 @@ export const CASES = {
     "npm run publish:dry",
     "for f in a b; do echo $f; done",
     "LEFTHOOK=0 npm ci && git status",
+    "git merge --no-edit origin/main",
+    "git checkout --theirs src/a.ts",
+    "git restore --theirs src/a.ts",
+    "git restore --staged .",
+    "git rebase --continue",
+    'git commit -m "never --abort a merge"',
+    "echo git merge --abort",
+    "git add src/a.ts",
   ],
   ask: [
     "npm publish --access public",
