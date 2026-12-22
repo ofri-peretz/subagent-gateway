@@ -57,7 +57,7 @@ export const WORKERS = [
     description:
       'Use first for any search: finding files, usages, definitions or specs across the repository, instead of reading them in the main conversation. Reports path:line with a short note. Read-only.',
     prompt:
-      'Search the repository for what you are asked. Report each match as path:line with a one-line note. Do not edit files. Keep the report short: no file dumps. Grep before you read; read a long file with offset and limit, never whole, and pipe long command output through head -100. Stop as soon as you can answer. Reply in under 150 words.',
+      'Search the repository for what you are asked. Report each match as path:line with a one-line note. Do not edit files. Keep the report short: no file dumps. Grep before you read; read a long file with offset and limit, never whole, and pipe long command output through head -100. Bash runs reads only: join them with pipes, && or ;, and silence errors with 2>/dev/null, but no other redirects, loops, variables or $( ). Stop as soon as you can answer. Reply in under 150 words.',
     tools: ['Read', 'Grep', 'Glob', 'Bash'],
     model: 'haiku',
     effort: 'low',
@@ -68,7 +68,7 @@ export const WORKERS = [
     description:
       'Use first for any log: test output, CI or Cypress logs, a log file or URL. Reports each failing case with its file, test name and first error line. Read-only.',
     prompt:
-      'Read the logs you are given. For each failure, report the file, the test name and the first error line. Do not edit files. Keep the report short. Grep before you read; read a long file with offset and limit, never whole, and pipe long command output through head -100. Stop as soon as you can answer. Reply in under 150 words.',
+      'Read the logs you are given. For each failure, report the file, the test name and the first error line. Do not edit files. Keep the report short. Grep before you read; read a long file with offset and limit, never whole, and pipe long command output through head -100. Bash runs reads only: join them with pipes, && or ;, and silence errors with 2>/dev/null, but no other redirects, loops, variables or $( ). Stop as soon as you can answer. Reply in under 150 words.',
     tools: ['Read', 'Grep', 'Glob', 'Bash'],
     model: 'haiku',
     effort: 'low',
@@ -101,7 +101,7 @@ export const WORKERS = [
     description:
       'Use first to understand a git diff, branch or pull request before reviewing or describing it: lists each changed file and what changed. Read-only.',
     prompt:
-      'Read the diff, branch or pull request you are pointed at (git diff, git log, gh pr diff). List each changed file with one or two lines on what changed. Do not edit files, commit or push. Keep the summary short. Grep before you read; read a long file with offset and limit, never whole, and pipe long command output through head -100. Stop as soon as you can answer. Reply in under 150 words.',
+      'Read the diff, branch or pull request you are pointed at (git diff, git log, gh pr diff). List each changed file with one or two lines on what changed. Do not edit files, commit or push. Keep the summary short. Grep before you read; read a long file with offset and limit, never whole, and pipe long command output through head -100. Bash runs reads only: join them with pipes, && or ;, and silence errors with 2>/dev/null, but no other redirects, loops, variables or $( ). Stop as soon as you can answer. Reply in under 150 words.',
     tools: ['Bash', 'Read', 'Grep', 'Glob'],
     model: 'haiku',
     effort: 'low',
@@ -149,32 +149,53 @@ export function isMcpRead(tool: string, server?: RegExp): boolean {
 }
 
 // Commands a reading worker may run. git and gh only through their read subcommands.
-const READ_WORDS = new Set(['cat', 'ls', 'grep', 'rg', 'find', 'head', 'tail', 'wc', 'jq', 'sort', 'uniq', 'cut', 'tr', 'echo', 'pwd'])
-const GIT_READS = new Set(['diff', 'log', 'show', 'status', 'blame', 'ls-files', 'rev-parse', 'grep', 'merge-base'])
-const GH_READS = /^gh (pr (view|diff|checks|list)|run (view|list)|issue (view|list)|repo view|release (view|list)|api)\b/
+const READ_WORDS = new Set(['cd', 'cat', 'ls', 'grep', 'rg', 'find', 'head', 'tail', 'wc', 'jq', 'sort', 'uniq', 'cut', 'tr', 'echo', 'pwd'])
+const GIT_READS = new Set(['diff', 'log', 'show', 'status', 'blame', 'ls-files', 'ls-tree', 'rev-parse', 'rev-list', 'cat-file', 'describe', 'grep', 'merge-base'])
+// git commands that also write: only these exact listing forms read.
+const GIT_LISTS = /^git (remote( -v)?|remote get-url [^-\s]\S*|branch( (-a|-r|-v|-vv|--all|--remotes|--list|--show-current))*|(worktree|stash) list( .*)?|config (--list|-l|--get(-all|-regexp)?( [^-\s]\S*)+))$/
+// Where git runs, before its subcommand. A path is quoted whole or plain, so it cannot hide the real subcommand;
+// -c is not here, since a setting can name a program to run.
+const GIT_PLACE = /^git\s+(--no-pager|(-C\s+|--git-dir=)("[^"\\$]*"|'[^']*'|[\w./~@+:,-]+))(?=\s)/
+const GH_READS = /^gh (pr (view|diff|checks|list)|run (view|list)|issue (view|list)|repo view|release (view|list)|search (code|prs|issues|repos|commits)|api)\b/
 // gh api reads only when it sends no body and names no method but GET: -f/-F turn it into a POST.
-const GH_API_WRITES = /\s(-X|--method)\s*(?!GET\b)[A-Za-z]+|\s(-f|-F|--field|--raw-field|--input)\b/
+const GH_API_WRITES = /\s(-[a-zA-Z]*X|--method)(?![\s=]*GET\b)|\s(-[a-zA-Z]*[fF]|--field\b|--raw-field\b|--input\b)/
+// sed only as a pager: -n and a script of line ranges to print, with no option after it.
+const SED_PRINTS = /^sed\s+-n\s+(['"]?)(\d+(,(\d+|\$))?p_?)+\1(\s+[^-\s]\S*)*$/
 // Test commands test-runner may start; what they run is the project's own suite.
 const TEST_RUNS = /^(npx (cypress run|newman run|vitest run|jest)|newman run|(pnpm|npm|yarn)( run)? test|pnpm (exec )?vitest run)\b/
-// Chaining, redirection and substitution: each could hide a write behind a read. A newline is a second command.
-const SHELL_TRICKS = /[;&<>`\n\r]|\$\(|\|\|/
+// Redirection, background jobs and substitution: each could hide a write behind a read. A newline is refused too.
+const SHELL_TRICKS = /[&<>`\n\r]|\$\(/
 const FIND_WRITES = /\s-(delete|exec|execdir|ok|okdir|fprint|fprint0|fprintf|fls)\b/
-// Options that turn a read into a write or start another program.
-const SORT_WRITES = /\s(-[a-zA-Z]*o|--output)/
-const RG_RUNS = /\s--pre(\s|=|$)/
-const GIT_WRITES = /\s(--output|--ext-diff|--open-files-in-pager|-O)(\s|=|$)|\s-O\S/
-// uniq's second file name is where it writes.
-const uniqWrites = (args: string[]) => args.filter(arg => !arg.startsWith('-')).length > 1
+// Options that turn a read into a write or start another program, with the short forms git and sort accept.
+const SORT_WRITES = /\s(-[a-zA-Z]*o|--o|--co)/
+const RG_RUNS = /\s--(pre|hostname-bin)(\s|=|$)/
+const GIT_WRITES = /\s(--ou[a-z]*|--ext(-[a-z]*)?|--op[a-z-]*)(\s|=|$)|\s-O|^git grep.*\s-[a-zA-Z]*O/
+// An option written with braces: -{delete,print} is spelled out only by the shell.
+const BRACED_OPTION = /\s(-\S*)?\{/
+// Text in quotes is an argument, so "scope|role" is a pattern, not a pipe: its | ; & < > { are blanked before
+// the command is split. $( ), backticks and newlines stay refused in quotes too.
+const QUOTED = /\\[\s\S]|'[^']*'|"(?:\\[\s\S]|[^"\\])*"/g
+const blankQuoted = (command: string) => command.replace(QUOTED, part => (part.startsWith('\\') ? part : part.replace(/[|;&<>{]/g, '_')))
+// $'…' and ${…} can spell out an option or end a quote where QUOTED would not. In single quotes ${ is plain text.
+const hasExpansion = (command: string) =>
+  /\$[{\0]/.test(command.replace(QUOTED, part => (part.startsWith('\\') ? '' : part.startsWith('"') && part.includes('${') ? '${' : '\0')))
+// uniq's second file name is where it writes; a lone - is a file name, and { * ? [ can expand to two.
+const uniqWrites = (args: string[]) => args.filter(arg => !/^-./.test(arg) || arg === '--').length > 1 || args.some(arg => /[{*?[]/.test(arg))
 
 const isReadSegment = (segment: string) => {
-  const trimmed = segment.trim()
+  let trimmed = segment.trim()
+  while (GIT_PLACE.test(trimmed)) trimmed = trimmed.replace(GIT_PLACE, 'git')
   const [head = '', sub = ''] = trimmed.split(/\s+/)
-  if (head === 'git') return GIT_READS.has(sub) && !GIT_WRITES.test(trimmed)
-  if (head === 'gh') return GH_READS.test(trimmed) && !(sub === 'api' && GH_API_WRITES.test(trimmed))
-  if (head === 'find') return !FIND_WRITES.test(trimmed)
-  if (head === 'sort') return !SORT_WRITES.test(trimmed)
-  if (head === 'rg') return !RG_RUNS.test(trimmed)
-  if (head === 'uniq') return !uniqWrites(trimmed.split(/\s+/).slice(1))
+  // Options are looked for as the command receives them: "-delete" and \-delete are -delete.
+  const spelled = trimmed.replace(/["'\\]/g, '').replace(/\s+/g, ' ')
+  if (['git', 'gh', 'find', 'sort', 'rg', 'sed'].includes(head) && BRACED_OPTION.test(spelled)) return false
+  if (head === 'git') return (GIT_READS.has(sub) || GIT_LISTS.test(spelled)) && !GIT_WRITES.test(spelled)
+  if (head === 'gh') return GH_READS.test(trimmed) && !(sub === 'api' && GH_API_WRITES.test(spelled))
+  if (head === 'find') return !FIND_WRITES.test(spelled)
+  if (head === 'sort') return !SORT_WRITES.test(spelled)
+  if (head === 'rg') return !RG_RUNS.test(spelled)
+  if (head === 'sed') return SED_PRINTS.test(trimmed) && !/\s-/.test(spelled.replace(' -n', ''))
+  if (head === 'uniq') return !uniqWrites(spelled.split(' ').slice(1))
 
   return READ_WORDS.has(head)
 }
@@ -185,6 +206,8 @@ const isReadSegment = (segment: string) => {
  */
 export function checkWorkerCall(worker: string, tool: string, command?: string): string | null {
   const name = worker.replace(/^subagent-gateway:/, '')
+  // How a worker returns its report: refusing it loses the whole run.
+  if (tool === 'SubagentHandback') return null
 
   if (name === 'ticket-reader') {
     if (['Read', 'Grep', 'Glob', 'ToolSearch'].includes(tool)) return null
@@ -200,15 +223,18 @@ export function checkWorkerCall(worker: string, tool: string, command?: string):
 
   if (tool !== 'Bash' || command === undefined) return null
 
-  // 2>&1 only merges output, so it may stay on a test run.
-  const plain = command.replace(/\s2>&1\b/g, '').trim()
-  if (SHELL_TRICKS.test(plain)) return `${name} runs one plain command: no ;, &&, ||, redirects or substitutions.`
-  const [first = '', ...rest] = plain.split('|')
-  const isFirstOk = (name === 'test-runner' && TEST_RUNS.test(first.trim())) || isReadSegment(first)
+  // 2>&1 only merges output and 2>/dev/null only drops errors. Only as whole words, since
+  // 2>/dev/null/../x is a file, and never with the newline before it, which starts a second command.
+  const plain = command.replace(/[ \t]2>(&1|[ \t]?\/dev\/null)(?=[\s;|&)]|$)/g, ' ').trim()
+  const bare = blankQuoted(plain)
+  if (hasExpansion(plain) || SHELL_TRICKS.test(bare.replace(/&&/g, ' '))) {
+    return `${name} runs plain reads: join them with pipes, &&, || or ;, and silence errors with 2>/dev/null. No other redirects, background jobs, newlines or $ substitutions.`
+  }
+  const refused = bare.split(/&&|\|\||[;|]/).find(step => !isReadSegment(step) && !(name === 'test-runner' && TEST_RUNS.test(step.trim())))
 
-  return isFirstOk && rest.every(isReadSegment)
+  return refused === undefined
     ? null
-    : `${name} is read-only: "${plain.slice(0, 60)}" is not a read${name === 'test-runner' ? ' or a test run' : ''}.`
+    : `${name} is read-only: "${refused.trim().slice(0, 60)}" is not a read${name === 'test-runner' ? ' or a test run' : ''}.`
 }
 
 // Steps that only set up a read: a cd, a variable, a comment, a blank line.

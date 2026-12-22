@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Workers are no longer refused for reading.** `ticket-reader` and `mcp-reader` may hand back their report, and a quoted pattern such as `grep "scope|role"` is read as one argument, not as a pipe. Reads may be joined with pipes, `&&`, `||` or `;`, start with `cd`, and silence errors with `2>/dev/null`; every step must be a read. `git -C`, `git ls-tree`, `git remote -v`, `sed -n 1,200p` and `gh search` count as reads too. Replayed on 2,165 calls refused in one week (a partial scan), 288 are still refused.
+- **Writes that slipped past the read-only guard are refused.** A quoted, escaped or brace-spelled option (`find . "-delete"`), a short or joined form (`--method=DELETE`, `-fbody=`, `git grep -lO`), and a second line starting with `2>&1` had passed as plain reads.
+
 - **Routed agents stop early, and long conversations hand off.** An `Explore` or `general-purpose` agent the gateway routes is told to stop as soon as it can answer and reply in under 500 words. Past 150K tokens of context, each prompt carries a line asking Claude to write a hand-off file and suggest a new session or `/compact`. The hand-off line's size is corrected to about 95 tokens.
 
 - **Workers stop early**: every worker has `maxTurns: 8`, a stop-when-answered rule and a 150-word report cap, and the shell workers read in slices (`offset`/`limit`, `head -100`). Uncapped workers had grown to 370–420K tokens of context.

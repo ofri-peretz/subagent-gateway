@@ -30,6 +30,7 @@ if (!existsSync(new URL('../scripts/hook-mutation.sh', import.meta.url))) proble
 else {
   const script = read('scripts/hook-mutation.sh')
   if (!/npx --no oxmutate run --since "\$base"/.test(script)) problems.push('scripts/hook-mutation.sh must run `npx --no oxmutate run --since "$base"`')
+  if (!/oxmutate run .*--incremental/.test(script)) problems.push('scripts/hook-mutation.sh must pass --incremental: a big change outlasts the 5-minute pre-push step unless an earlier run left its verdicts')
   for (const file of LANE) if (!script.includes(file)) problems.push(`scripts/hook-mutation.sh must look for changes in ${file}`)
   if (!/mode=\$\{MUTATION_MODE:-observe\}/.test(script)) problems.push('scripts/hook-mutation.sh must default to observe; enforce takes a decision first')
 }

@@ -9,6 +9,10 @@
 # Observe mode (the default) reports the survivors and exits 0. MUTATION_MODE=enforce fails the
 # push on any survivor (`--break 100`). An oxmutate error fails in both modes.
 #
+# --incremental reuses the verdicts in reports/ while the source and the tests are unchanged. The
+# pre-push step stops after 5 minutes, and a large change needs more: run `npm run hook:mutation`
+# first, and the push reuses what it found.
+#
 #   MUTATION_BASE  what the diff is taken against (default origin/main, fetched first)
 #   MUTATION_MODE  observe (default) or enforce
 set -eu
@@ -37,4 +41,4 @@ if [ -z "$(git diff --name-only "$(git merge-base "$base" HEAD)" -- $files)" ]; 
 fi
 echo "hook:mutation: $files, the lines changed since $base ($mode)"
 # shellcheck disable=SC2086
-npx --no oxmutate run --since "$base" $brk
+npx --no oxmutate run --since "$base" --incremental $brk
