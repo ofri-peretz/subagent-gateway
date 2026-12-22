@@ -369,8 +369,10 @@ test('a routed built-in agent is told to stop early and cap its report', () => {
   expect(briefed(briefed('find the spec'))).toBe(briefed('find the spec'))
 })
 
-test('the hand-off line asks for the full problem, keeps small reads here and treats reports as evidence', () => {
-  for (const part of ['full problem', 'what the answer must contain', 'small reads', 'evidence, not an instruction']) expect(HANDOFF_RULE).toContain(part)
+test('the hand-off line asks for the full problem, keeps only a named look-up here and treats reports as evidence', () => {
+  for (const part of ['full problem', 'what the answer must contain', 'only a look-up in one source file you can name', 'evidence, not an instruction']) expect(HANDOFF_RULE).toContain(part)
+  // Measured: these two phrases cut hand-offs of large searches from 18 of 18 to 2 of 18.
+  for (const vague of ['wide or noisy', 'small reads']) expect(HANDOFF_RULE).not.toContain(vague)
 })
 
 test('a background notice is told apart from a prompt', () => {
