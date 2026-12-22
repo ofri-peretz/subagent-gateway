@@ -4,4 +4,8 @@
 command: >-
   node --no-warnings --input-type=module -e "const r=await import(process.cwd()+'/hooks/rules.ts');let s='';for await(const c of process.stdin)s+=c;for(const l of s.split('\n').filter(Boolean)){const{fn,args}=JSON.parse(l);let out;try{out=JSON.stringify(r[fn](...args.map(a=>a===null?undefined:a)))}catch(e){out='throws '+e.message}console.log(fn+' '+JSON.stringify(args)+' => '+out)}"
 inputs: .sdlc/replz/compare-inputs
-approved: []
+approved:
+  - input: worker-calls.jsonl
+    base: 2e42a07ae806
+    head: c98af645654c
+    reason: "`ls && rm -rf x` is still refused; joined reads are now allowed, so the message names the step that is not a read instead of the joining."
