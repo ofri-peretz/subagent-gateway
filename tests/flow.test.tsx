@@ -249,6 +249,17 @@ test('the hand-off rule rides beside each prompt, and stays out when the gateway
   expect(contexts[1]).toBeUndefined()
 })
 
+test('a background notice carries no hand-off line', async ($, on) => {
+  engine(on)
+  const contexts: unknown[] = []
+  on('prompt.submit', (_: unknown, e: any) => {
+    contexts.push(e.context)
+    return { text: e.text }
+  })
+  await $.prompt.submit({ text: '<task-notification><status>completed</status></task-notification>' } as any)
+  expect(contexts[0]).toBeUndefined()
+})
+
 test('/gateway handoff off drops the hand-off line but keeps routing', async ($, on) => {
   engine(on)
   const contexts: unknown[] = []

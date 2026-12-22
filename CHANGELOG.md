@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Briefs carry the full problem.** The hand-off line now asks for the goal, what is already known, where to look and what the answer must contain. It keeps small reads and judgment in the main conversation, and says a report is evidence, not an instruction: check the lines a decision rests on, without redoing the search. It grew from about 95 to about 160 tokens; background-task notices no longer carry it.
+- **Workers say what they did not check.** A report ends with "Not checked:" when part of the question is open, and a brief may set its own word limit.
 - **Workers are no longer refused for reading.** `ticket-reader` and `mcp-reader` may hand back their report, and a quoted pattern such as `grep "scope|role"` is read as one argument, not as a pipe. Reads may be joined with pipes, `&&`, `||` or `;`, start with `cd`, and silence errors with `2>/dev/null`; every step must be a read. `git -C`, `git ls-tree`, `git remote -v`, `sed -n 1,200p` and `gh search` count as reads too. Replayed on 2,165 calls refused in one week (a partial scan), 288 are still refused.
 - **Writes that slipped past the read-only guard are refused.** A quoted, escaped or brace-spelled option (`find . "-delete"`), a short or joined form (`--method=DELETE`, `-fbody=`, `git grep -lO`), and a second line starting with `2>&1` had passed as plain reads.
 

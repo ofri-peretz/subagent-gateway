@@ -4,6 +4,7 @@ import {
   briefed,
   COMPACT_AT,
   HANDOFF_RULE,
+  isNotice,
   LONG_CONTEXT_RULE,
   promptContext,
   isCheck,
@@ -44,7 +45,8 @@ test('workers stop early: a turn cap, a stop rule and a word cap on the report',
   for (const worker of WORKERS) {
     expect(worker.maxTurns).toBeLessThanOrEqual(8)
     expect(worker.prompt).toContain('Stop as soon as you can answer')
-    expect(worker.prompt).toMatch(/under \d+ words/)
+    expect(worker.prompt).toMatch(/under \d+ words unless the brief sets another limit/)
+    expect(worker.prompt).toContain('Not checked:')
   }
 })
 
@@ -341,6 +343,15 @@ test('a routed built-in agent is told to stop early and cap its report', () => {
   expect(briefed('find the spec')).toContain('Stop as soon as you can answer')
   expect(briefed('find the spec')).toMatch(/under \d+ words/)
   expect(briefed(briefed('find the spec'))).toBe(briefed('find the spec'))
+})
+
+test('the hand-off line asks for the full problem, keeps small reads here and treats reports as evidence', () => {
+  for (const part of ['full problem', 'what the answer must contain', 'small reads', 'evidence, not an instruction']) expect(HANDOFF_RULE).toContain(part)
+})
+
+test('a background notice is told apart from a prompt', () => {
+  expect(isNotice('<system-reminder>\n<task-notification>\n<task-id>b1</task-id>')).toBe(true)
+  expect(isNotice('where is the task notification sent')).toBe(false)
 })
 
 test('past COMPACT_AT each prompt carries a hand-off-to-a-file line', () => {

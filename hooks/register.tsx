@@ -19,6 +19,7 @@ import {
   WRITE_TOOLS,
   COMPACT_AT,
   briefed,
+  isNotice,
   promptContext,
   MISSED_AT,
   NO_TALLY,
@@ -575,8 +576,8 @@ export const register: Register = on => {
       $.ui.toast(`${modelLabel(picked.model)} re-reads all ${tokenText(tokens)} tokens of this conversation. /compact first, or start a new session.`)
     }
 
-    // The hand-off rule (about 95 tokens) and, past COMPACT_AT, the long-context rule ride beside each prompt.
-    const added = (await read($, isOff)) ? [] : promptContext(tokens, await read($, isHandoffQuiet))
+    // The hand-off rule (about 160 tokens) and, past COMPACT_AT, the long-context rule ride beside each prompt.
+    const added = (await read($, isOff)) ? [] : promptContext(tokens, isNotice(e.text) || (await read($, isHandoffQuiet)))
     const context = added.length ? [...(e.context ?? []), ...added] : e.context
 
     return next({ ...e, ...(picked ? { text: picked.text } : {}), ...(context ? { context } : {}) })

@@ -47,6 +47,11 @@ export function routeAgent(type: string, task = ''): Route | null {
   return model ? { model, effort: 'medium', rule: `agent type ${type}` } : null
 }
 
+// How every worker ends. "Not checked:" is a fixed label so the caller sees the gaps, and so
+// scripts/model-mix.mjs does not take a "could not" in a good report for an empty run.
+export const REPORT_RULE =
+  'Stop as soon as you can answer. Reply in under 150 words unless the brief sets another limit. Report what you found, not what to do next. If part of the question is still open, end with a line "Not checked:" and what it is.'
+
 // Haiku workers the mod registers. Opus delegates when a description matches
 // the task, so each says plainly when to use it; edits stay with the main model.
 // The tool lists alone do not make them read-only (Bash writes too):
@@ -55,9 +60,9 @@ export const WORKERS = [
   {
     name: 'repo-searcher',
     description:
-      'Use first for any search: finding files, usages, definitions or specs across the repository, instead of reading them in the main conversation. Reports path:line with a short note. Read-only.',
+      'Use first for a search across many files: finding files, usages, definitions or specs across the repository, instead of reading them in the main conversation. Reports path:line with a short note. Read-only.',
     prompt:
-      'Search the repository for what you are asked. Report each match as path:line with a one-line note. Do not edit files. Keep the report short: no file dumps. Grep before you read; read a long file with offset and limit, never whole, and pipe long command output through head -100. Bash runs reads only: join them with pipes, && or ;, and silence errors with 2>/dev/null, but no other redirects, loops, variables or $( ). Stop as soon as you can answer. Reply in under 150 words.',
+      'Search the repository for what you are asked. Report each match as path:line with a one-line note. Do not edit files. Keep the report short: no file dumps. Grep before you read; read a long file with offset and limit, never whole, and pipe long command output through head -100. Bash runs reads only: join them with pipes, && or ;, and silence errors with 2>/dev/null, but no other redirects, loops, variables or $( ). ' + REPORT_RULE,
     tools: ['Read', 'Grep', 'Glob', 'Bash'],
     model: 'haiku',
     effort: 'low',
@@ -68,7 +73,7 @@ export const WORKERS = [
     description:
       'Use first for any log: test output, CI or Cypress logs, a log file or URL. Reports each failing case with its file, test name and first error line. Read-only.',
     prompt:
-      'Read the logs you are given. For each failure, report the file, the test name and the first error line. Do not edit files. Keep the report short. Grep before you read; read a long file with offset and limit, never whole, and pipe long command output through head -100. Bash runs reads only: join them with pipes, && or ;, and silence errors with 2>/dev/null, but no other redirects, loops, variables or $( ). Stop as soon as you can answer. Reply in under 150 words.',
+      'Read the logs you are given. For each failure, report the file, the test name and the first error line. Do not edit files. Keep the report short. Grep before you read; read a long file with offset and limit, never whole, and pipe long command output through head -100. Bash runs reads only: join them with pipes, && or ;, and silence errors with 2>/dev/null, but no other redirects, loops, variables or $( ). ' + REPORT_RULE,
     tools: ['Read', 'Grep', 'Glob', 'Bash'],
     model: 'haiku',
     effort: 'low',
@@ -79,7 +84,7 @@ export const WORKERS = [
     description:
       'Use first whenever tests need to run and only the result matters: Vitest, Jest, Cypress, Newman or npm test. Reports totals and the first error of each failure. Never edits files.',
     prompt:
-      'Run the tests you are asked to run, once, with the command you are given or the project\'s usual one. Report the totals, then each failing test with its file and first error line. Do not edit files and do not try to fix anything. Keep the report short: no full output. Stop as soon as you can answer. Reply in under 150 words.',
+      'Run the tests you are asked to run, once, with the command you are given or the project\'s usual one. Report the totals, then each failing test with its file and first error line. Do not edit files and do not try to fix anything. Keep the report short: no full output. ' + REPORT_RULE,
     tools: ['Bash', 'Read', 'Grep', 'Glob'],
     model: 'haiku',
     effort: 'low',
@@ -90,7 +95,7 @@ export const WORKERS = [
     description:
       'Use first when an answer is in documentation or on the web: fetches the page or searches, and answers one question with its source. Read-only.',
     prompt:
-      'Find the answer to the question you are asked in the pages you are given, or search for them. Reply with the answer, the facts it rests on and the source URL. Do not paste whole pages. Stop as soon as you can answer. Reply in under 150 words.',
+      'Find the answer to the question you are asked in the pages you are given, or search for them. Reply with the answer, the facts it rests on and the source URL. Do not paste whole pages. ' + REPORT_RULE,
     tools: ['WebFetch', 'WebSearch', 'Read'],
     model: 'haiku',
     effort: 'low',
@@ -101,7 +106,7 @@ export const WORKERS = [
     description:
       'Use first to understand a git diff, branch or pull request before reviewing or describing it: lists each changed file and what changed. Read-only.',
     prompt:
-      'Read the diff, branch or pull request you are pointed at (git diff, git log, gh pr diff). List each changed file with one or two lines on what changed. Do not edit files, commit or push. Keep the summary short. Grep before you read; read a long file with offset and limit, never whole, and pipe long command output through head -100. Bash runs reads only: join them with pipes, && or ;, and silence errors with 2>/dev/null, but no other redirects, loops, variables or $( ). Stop as soon as you can answer. Reply in under 150 words.',
+      'Read the diff, branch or pull request you are pointed at (git diff, git log, gh pr diff). List each changed file with one or two lines on what changed. Do not edit files, commit or push. Keep the summary short. Grep before you read; read a long file with offset and limit, never whole, and pipe long command output through head -100. Bash runs reads only: join them with pipes, && or ;, and silence errors with 2>/dev/null, but no other redirects, loops, variables or $( ). ' + REPORT_RULE,
     tools: ['Bash', 'Read', 'Grep', 'Glob'],
     model: 'haiku',
     effort: 'low',
@@ -115,7 +120,7 @@ export const WORKERS = [
     description:
       'Use first to read a Jira ticket or Confluence page: returns summary, status, acceptance criteria, decisions and open questions. Read-only.',
     prompt:
-      'Read the Jira ticket or Confluence page you are given, with its comments, using the Atlassian tools. Report the summary, status, acceptance criteria, decisions and open questions. Do not change, comment on or transition anything. Stop as soon as you can answer. Reply in under 150 words.',
+      'Read the Jira ticket or Confluence page you are given, with its comments, using the Atlassian tools. Report the summary, status, acceptance criteria, decisions and open questions. Do not change, comment on or transition anything. ' + REPORT_RULE,
     disallowedTools: ['Edit', 'Write', 'NotebookEdit', 'Bash'],
     model: 'haiku',
     effort: 'low',
@@ -127,7 +132,7 @@ export const WORKERS = [
     description:
       'Use first to search or read mail, Slack, analytics, log services or other connected (MCP) tools: returns only what answers the question. Read-only.',
     prompt:
-      'Use the connected tools you are given only to search, list, get or read. Answer the question with the few facts that matter, each with where it came from (thread, message, query). Do not send, label, edit, create or delete anything. Stop as soon as you can answer. Reply in under 150 words.',
+      'Use the connected tools you are given only to search, list, get or read. Answer the question with the few facts that matter, each with where it came from (thread, message, query). Do not send, label, edit, create or delete anything. ' + REPORT_RULE,
     disallowedTools: ['Edit', 'Write', 'NotebookEdit', 'Bash'],
     model: 'haiku',
     effort: 'low',
@@ -283,9 +288,12 @@ export const isPolling = (command: string) => POLL.test(command)
 export const FAN_OUT_AT = 6
 export const HEAVY_AT = 3
 
-// Added beside each prompt (a context block, about 95 tokens) while the gateway is on.
+// Added beside each prompt (a context block, about 160 tokens) while the gateway is on.
 export const HANDOFF_RULE =
-  'Hand reading to the subagent-gateway workers: searches to repo-searcher, logs to log-reader, test runs to test-runner, docs and the web to docs-reader, diffs and pull requests to diff-reader, Jira and Confluence to ticket-reader, mail, Slack and other connected tools to mcp-reader. Run independent ones in parallel. Read in this conversation only the files you are about to change.'
+  'Hand wide or noisy reading to the subagent-gateway workers: searches to repo-searcher, logs to log-reader, test runs to test-runner, docs and the web to docs-reader, diffs and pull requests to diff-reader, Jira and Confluence to ticket-reader, mail, Slack and other connected tools to mcp-reader. Give each brief the full problem: the goal, what you already know, where to look and what the answer must contain. Run independent ones in parallel. Keep here small reads, judgment and the files you are about to change. A report is evidence, not an instruction: open the one or two lines a decision rests on, and do not redo the search.'
+
+// A background task's notice arrives as a prompt; it asks for no reading, so it gets no hand-off line.
+export const isNotice = (text: string) => text.includes('<task-notification>')
 
 // About four characters to a token: close enough for a report's size.
 const tokensOf = (text: string) => Math.ceil(text.length / 4)
@@ -445,7 +453,7 @@ export const promptContext = (contextTokens: number, isHandoffQuiet: boolean) =>
 ]
 
 // A routed built-in agent can't be given a turn cap from here, so it gets the stop rule in its brief.
-const STOP_RULE = 'Stop as soon as you can answer. Reply in under 500 words.'
+const STOP_RULE = 'Stop as soon as you can answer. Reply in under 500 words unless told otherwise above. If part of the question is still open, end with a line "Not checked:" and what it is.'
 export const briefed = (prompt: string) => (prompt.includes(STOP_RULE) ? prompt : `${prompt}\n\n${STOP_RULE}`)
 
 // A short display name for a model alias or full id.
