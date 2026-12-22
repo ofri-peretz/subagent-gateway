@@ -4,6 +4,7 @@ import {
   briefed,
   COMPACT_AT,
   HANDOFF_RULE,
+  isNotice,
   LONG_CONTEXT_RULE,
   promptContext,
   isCheck,
@@ -44,7 +45,8 @@ test('workers stop early: a turn cap, a stop rule and a word cap on the report',
   for (const worker of WORKERS) {
     expect(worker.maxTurns).toBeLessThanOrEqual(8)
     expect(worker.prompt).toContain('Stop as soon as you can answer')
-    expect(worker.prompt).toMatch(/under \d+ words/)
+    expect(worker.prompt).toMatch(/under \d+ words unless the brief sets another limit/)
+    expect(worker.prompt).toContain('Not checked:')
   }
 })
 
@@ -141,6 +143,13 @@ test('reads may be joined, silenced and pointed at another folder', async () => 
     "sed -n '1,20p;40,60p' src/a.ts | grep foo",
     'gh search code foo --repo o/r --limit 5',
     'gh api repos/{owner}/{repo}/pulls',
+    'gh api -XGET repos/o/r',
+    'ls 2> /dev/null',
+    'git remote && git branch  -a && git remote get-url origin',
+    'git config --get-all a.b c',
+    'git rev-parse HEAD; git rev-list HEAD; git cat-file -p HEAD; git describe; git grep foo; git merge-base a b',
+    'rg foo | jq . | sort | uniq | cut -c1-9 | tr a b; pwd',
+    'sed  -n  5p  a.ts  b.ts',
   ]) expect([command, checkWorkerCall('subagent-gateway:repo-searcher', 'Bash', command)]).toEqual([command, null])
   expect(checkWorkerCall('subagent-gateway:test-runner', 'Bash', 'cd /repo && npx vitest run 2>&1 | tail -20')).toBe(null)
 })
@@ -198,6 +207,22 @@ test('joining, silencing or quoting never lets a write through', async () => {
     'gh api repos/o/r/git/refs/heads/x --method=DELETE',
     'gh api repos/o/r/git/refs/heads/x -X "DELETE"',
     'gh api repos/o/r/git/refs/heads/x -iXDELETE',
+    'gh api repos/o/r/issues -if body=hi',
+    'gh pr merge 1 --body "gh api x"',
+    'git push git stash list',
+    'git grep -O foo',
+    'git grep -nlO foo',
+    'git diff --ext-diff',
+    'git diff --out{put,x}=a',
+    'gh api repos/o/r/issues -{f,F}a=b',
+    'sort -{o,r} a b',
+    'rg --p{re,x}=./x foo',
+    'sed -n 1p -{i,n} a.ts',
+    'find . -d{elete,epth}',
+    'uniq a-b c-d',
+    'uniq -c a{b,c}',
+    "sed -n 1p';w out' a.ts",
+    'cat a 2>x/dev/null',
   ]) expect([command, checkWorkerCall('subagent-gateway:repo-searcher', 'Bash', command) === null]).toEqual([command, false])
 })
 
@@ -205,6 +230,7 @@ test('test-runner starts test commands only', async () => {
   expect(checkWorkerCall('subagent-gateway:test-runner', 'Bash', 'npx cypress run --spec cypress/e2e/login.cy.ts 2>&1 | tail -50')).toBe(null)
   expect(checkWorkerCall('subagent-gateway:test-runner', 'Bash', 'pnpm test src')).toBe(null)
   expect(checkWorkerCall('subagent-gateway:test-runner', 'Bash', 'npm publish')).toContain('or a test run')
+  expect(checkWorkerCall('subagent-gateway:repo-searcher', 'Bash', 'npm publish')).toBe('repo-searcher is read-only: "npm publish" is not a read.')
   expect(checkWorkerCall('subagent-gateway:repo-searcher', 'Bash', 'pnpm test')).toContain('read-only')
 })
 
@@ -341,6 +367,15 @@ test('a routed built-in agent is told to stop early and cap its report', () => {
   expect(briefed('find the spec')).toContain('Stop as soon as you can answer')
   expect(briefed('find the spec')).toMatch(/under \d+ words/)
   expect(briefed(briefed('find the spec'))).toBe(briefed('find the spec'))
+})
+
+test('the hand-off line asks for the full problem, keeps small reads here and treats reports as evidence', () => {
+  for (const part of ['full problem', 'what the answer must contain', 'small reads', 'evidence, not an instruction']) expect(HANDOFF_RULE).toContain(part)
+})
+
+test('a background notice is told apart from a prompt', () => {
+  expect(isNotice('<system-reminder>\n<task-notification>\n<task-id>b1</task-id>')).toBe(true)
+  expect(isNotice('where is the task notification sent')).toBe(false)
 })
 
 test('past COMPACT_AT each prompt carries a hand-off-to-a-file line', () => {

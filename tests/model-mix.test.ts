@@ -114,6 +114,11 @@ test('the summary of runs with no Haiku and no day has a zero share and no null 
   expect(s.byDay).toEqual({})
 })
 
+test('a report that ends with a "Not checked:" line is not empty', () => {
+  const said = (text: string) => runOf({ agentType: 'subagent-gateway:repo-searcher', model: 'haiku', finished: true }, [JSON.stringify({ type: 'assistant', timestamp: '2026-12-21T00:00:00Z', message: { content: [{ type: 'text', text }] } })])
+  expect(said('src/a.ts:3 sets it.\nNot checked: the tests folder')?.empty).toBe(false)
+})
+
 test('an escalation record says which field is wrong', async () => {
   expect(escalationOf({ ...esc, fixedBy: 'opus', why: '  padded  ' })).toEqual({ ...esc, fixedBy: 'opus', why: 'padded' })
   const refused: [unknown, RegExp][] = [

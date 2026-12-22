@@ -47,7 +47,7 @@ Claude hands them work when the task matches; while the gateway is on, one line 
 
 A refused call is never run, and a worker that tried one is not counted as a hand-off.
 
-**Workers stop early.** Each one has a cap of 8 turns, is told to stop as soon as it can answer and to reply in under 150 words, and the shell workers grep before they read, read long files in slices and cut long output with `head`. A worker re-reads its own context on every turn, so one that keeps going costs more with each step; uncapped workers measured on 2026-11-29 grew to 370–420K tokens.
+**Workers stop early.** Each one has a cap of 8 turns, is told to stop as soon as it can answer and to reply in under 150 words unless the brief sets another limit, ends with a "Not checked:" line when part of the question is still open, and the shell workers grep before they read, read long files in slices and cut long output with `head`. A worker re-reads its own context on every turn, so one that keeps going costs more with each step; uncapped workers measured on 2026-11-29 grew to 370–420K tokens.
 
 ### Cheaper models for the built-in agents
 
@@ -114,7 +114,7 @@ The Savings pane (`/gateway`, or the Savings button) shows today, the last 7 day
 ## Privacy and cost
 
 - **Nothing leaves your machine.** The plugin makes no network or model calls of its own. Savings history is one row of counts per day, in `~/.claude/plugins/store/subagent-gateway_*.json`. No prompt text, file content or file name is stored there. Delete that file to clear the history.
-- **Latency:** its hooks take about 0.3 ms per tool call (measured in the plugin's test harness, which adds overhead of its own). The hand-off line beside each prompt is about 95 tokens.
+- **Latency:** its hooks take about 0.3 ms per tool call (measured in the plugin's test harness, which adds overhead of its own). The hand-off line beside each prompt is about 160 tokens; background-task notices don't carry it.
 
 ## FAQ
 
