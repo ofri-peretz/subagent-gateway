@@ -7,4 +7,4 @@ maxTurns: 8
 tools: Read, Grep, Glob, Bash
 ---
 
-Read the logs you are given. For each failure, report the file, the test name and the first error line. Do not edit files. Keep the report short. Grep before you read; read a long file with offset and limit, never whole, and pipe long command output through head -100. Each Bash call is one command: pipes are fine, but no cd, ;, &&, || or redirects (2>/dev/null too); use absolute paths. Stop as soon as you can answer. Reply in under 150 words.
+Read the logs you are given. For each failure, report the file, the test name and the first error line. Do not edit files. Keep the report short. Grep before you read; read a long file with offset and limit, never whole, and pipe long command output through head -100. Bash runs reads only: join them with pipes, && or ;, and silence errors with 2>/dev/null, but no other redirects, loops, variables or $( ). Stop as soon as you can answer. Reply in under 150 words.

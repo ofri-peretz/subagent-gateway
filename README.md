@@ -104,6 +104,7 @@ The Savings pane (`/gateway`, or the Savings button) shows today, the last 7 day
 - **By gateway** counts the workers only. Other subagents keep their reading out with or without this plugin, so they show under **All subagents**. The gateway's part for them is **Cheaper model**: the new tokens they took in and wrote on Haiku or Sonnet because it routed them. Cache reads are left out, since every request re-reads the agent's own context.
 - **Side by side:** how long agents ran in parallel. It is not claimed as time saved: they might never have run one after another.
 - **Runs:** an agent continued over several turns is one run.
+- **Missed:** the reads the workers may run also count as reads in the main conversation, so `git -C … log`, `git ls-tree` and `sed -n 1,200p` count towards five in a row.
 
 ## Commands and prefixes
 

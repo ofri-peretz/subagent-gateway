@@ -60,9 +60,9 @@ test('reading workers run reads and refuse writes, chains and redirects', async 
   expect(checkWorkerCall('subagent-gateway:log-reader', 'Bash', 'gh api -X DELETE repos/o/r/git/refs/heads/x')).toContain('read-only')
   expect(checkWorkerCall('subagent-gateway:log-reader', 'Bash', 'gh api --method PATCH repos/o/r')).toContain('read-only')
   expect(checkWorkerCall('subagent-gateway:repo-searcher', 'Bash', 'sed -i s/a/b/ file.ts')).toContain('read-only')
-  expect(checkWorkerCall('subagent-gateway:repo-searcher', 'Bash', 'cat a > b')).toContain('one plain command')
-  expect(checkWorkerCall('subagent-gateway:repo-searcher', 'Bash', 'ls && rm -rf x')).toContain('one plain command')
-  expect(checkWorkerCall('subagent-gateway:repo-searcher', 'Bash', 'echo $(rm x)')).toContain('one plain command')
+  expect(checkWorkerCall('subagent-gateway:repo-searcher', 'Bash', 'cat a > b')).toContain('plain reads')
+  expect(checkWorkerCall('subagent-gateway:repo-searcher', 'Bash', 'ls && rm -rf x')).toContain('read-only')
+  expect(checkWorkerCall('subagent-gateway:repo-searcher', 'Bash', 'echo $(rm x)')).toContain('plain reads')
   expect(checkWorkerCall('subagent-gateway:repo-searcher', 'Bash', 'find . -name "*.tmp" -delete')).toContain('read-only')
   expect(checkWorkerCall('subagent-gateway:log-reader', 'Read')).toBe(null)
 })
@@ -74,17 +74,17 @@ test('a quoted pattern is an argument, not a second command', async () => {
   expect(check('grep -rn "registry\\|shadcn" /repo/package.json')).toBe(null)
   // What the shell itself would still run stays refused.
   expect(check('grep "a|b" x | sh')).toContain('read-only')
-  expect(check('grep "a|b" x; rm y')).toContain('one plain command')
-  expect(check('grep "a|b" x > y')).toContain('one plain command')
-  expect(check('grep "$(rm x)" y')).toContain('one plain command')
-  expect(check('grep "`rm x`" y')).toContain('one plain command')
-  expect(check('grep "a\nrm x" y')).toContain('one plain command')
+  expect(check('grep "a|b" x; rm y')).toContain('read-only')
+  expect(check('grep "a|b" x > y')).toContain('plain reads')
+  expect(check('grep "$(rm x)" y')).toContain('plain reads')
+  expect(check('grep "`rm x`" y')).toContain('plain reads')
+  expect(check('grep "a\nrm x" y')).toContain('plain reads')
   // An escaped quote opens nothing, so the pipe after it is real.
   expect(check('echo \\" | sh \\"')).toContain('read-only')
   expect(check("echo \\' | sh \\'")).toContain('read-only')
   // $'…' and ${…} can end a quote where the pattern would not.
-  expect(check("echo $'a\\'' | sh #'")).toContain('read-only')
-  expect(check(`echo "\${x:-"'"}" | sh "'"`)).toContain('read-only')
+  expect(check("echo $'a\\'' | sh #'")).toContain('plain reads')
+  expect(check(`echo "\${x:-"'"}" | sh "'"`)).toContain('plain reads')
 })
 
 test('every worker may hand back its report', async () => {
@@ -94,8 +94,8 @@ test('every worker may hand back its report', async () => {
 test('a read command cannot be made to write or run another program', async () => {
   const check = (command: string) => checkWorkerCall('subagent-gateway:repo-searcher', 'Bash', command)
   // A newline is a second command, as ; is.
-  expect(check('ls\nrm -rf src')).toContain('one plain command')
-  expect(check('ls\r\nrm -rf src')).toContain('one plain command')
+  expect(check('ls\nrm -rf src')).toContain('plain reads')
+  expect(check('ls\r\nrm -rf src')).toContain('plain reads')
   // Options and arguments that write a file.
   expect(check('sort -o src/config.ts notes.txt')).toContain('read-only')
   expect(check('sort -uo out.txt notes.txt')).toContain('read-only')
@@ -118,6 +118,87 @@ test('a read command cannot be made to write or run another program', async () =
   expect(check('git diff --stat main')).toBe(null)
   expect(check('rg -n --type ts useState src')).toBe(null)
   expect(check('find . -name "*.ts" -print')).toBe(null)
+})
+
+// Counted on 2026-12-21: 998 of a week's 2,165 refused worker calls were still refused, most of them
+// reads like these. Each refusal costs the worker one of its 8 turns.
+test('reads may be joined, silenced and pointed at another folder', async () => {
+  for (const command of [
+    'cd /repo && cat -n package.json && echo --- && ls -la .github/workflows',
+    'git remote -v; echo "---"; ls -la; git config --get core.hooksPath',
+    'ls -d /repo/a 2>/dev/null || find /repo -maxdepth 3 -name a 2>/dev/null',
+    'grep -rn foo . 2>/dev/null | head -80',
+    "grep -n 'foo$' a.ts | head",
+    'git -C /repo ls-files | head',
+    'git -C "/my repo" remote -v',
+    'git --git-dir=/repo/.git --no-pager log --oneline -5',
+    'git ls-tree -r --name-only origin/main src',
+    'git show HEAD@{1} --stat',
+    'git branch -a',
+    'git worktree list',
+    'git stash list',
+    'sed -n 1,200p src/a.ts',
+    "sed -n '1,20p;40,60p' src/a.ts | grep foo",
+    'gh search code foo --repo o/r --limit 5',
+    'gh api repos/{owner}/{repo}/pulls',
+  ]) expect([command, checkWorkerCall('subagent-gateway:repo-searcher', 'Bash', command)]).toEqual([command, null])
+  expect(checkWorkerCall('subagent-gateway:test-runner', 'Bash', 'cd /repo && npx vitest run 2>&1 | tail -20')).toBe(null)
+})
+
+test('joining, silencing or quoting never lets a write through', async () => {
+  for (const command of [
+    'cd /repo && rm -rf src',
+    'ls; git push',
+    'ls || touch x',
+    'ls & rm x',
+    'ls &&& rm x',
+    'cat a |& sh',
+    'cat a 2>/dev/null > b',
+    'cat a 2>/dev/null/../b',
+    'cat a 2>errors.txt',
+    'cat a 2>&1/../b',
+    'echo \\ 2>&1; rm x',
+    'ls\n2>&1 rm -rf src',
+    'ls\n2>/dev/null rm -rf src',
+    'for f in a b; do rm $f; done',
+    'git -C /repo push',
+    'git -C "x log " push',
+    'git -C $UNSET log push',
+    'git -c core.pager=x log',
+    'git -C /repo remote add x y',
+    'git branch new-branch',
+    'git branch -D old',
+    'git config user.name x',
+    'git config --get x --unset y',
+    'git config --get x "--unset"',
+    'git worktree remove x',
+    'git stash',
+    'git stash list --output=x',
+    'git diff --outp=x',
+    'git grep -lOrm foo',
+    'sed -i s/a/b/ a.ts',
+    'sed -n 1p -i a.ts',
+    'sed -n 1p "-i" a.ts',
+    'sed -n "1w out.txt" a.ts',
+    'sed -n "1p ; w out" a.ts',
+    'find . "-delete"',
+    'find . \\-delete',
+    "find . $'\\x2ddelete'",
+    'find . ${X:--delete}',
+    'find . "${X:--delete}"',
+    'find . -{delete,print}',
+    'find . {-delete,-print}',
+    'uniq - out.txt',
+    'uniq -- -a b',
+    'uniq a{b,c}',
+    'sort --compress-program=./x a',
+    'sort --out=x a',
+    'rg --hostname-bin=./x foo',
+    'gh api repos/o/r/issues/1/comments -fbody=hi',
+    'gh api repos/o/r/git/refs/heads/x --method=DELETE',
+    'gh api repos/o/r/git/refs/heads/x -X "DELETE"',
+    'gh api repos/o/r/git/refs/heads/x -iXDELETE',
+  ]) expect([command, checkWorkerCall('subagent-gateway:repo-searcher', 'Bash', command) === null]).toEqual([command, false])
 })
 
 test('test-runner starts test commands only', async () => {
@@ -205,6 +286,10 @@ test('reads in the main conversation are told apart from other calls', async () 
   expect(isReadCall('Bash', 'cd /repo\nS=/tmp/x\ngrep -rn useRef src 2>/dev/null | wc -l')).toBe(true)
   expect(isReadCall('Bash', 'grep -rl x src > /tmp/out')).toBe(false)
   expect(isReadCall('Bash', 'cd /repo && git push')).toBe(false)
+  // A read a worker may run counts as one here too.
+  expect(isReadCall('Bash', 'git -C /repo log --oneline -5')).toBe(true)
+  expect(isReadCall('Bash', 'sed -n 1,200p src/a.ts')).toBe(true)
+  expect(isReadCall('Bash', 'sed -i s/a/b/ src/a.ts')).toBe(false)
 })
 
 test('a one-letter prefix picks the model and is stripped', async () => {
