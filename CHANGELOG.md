@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Workers are no longer refused for reading.** `ticket-reader` and `mcp-reader` may hand back their report, and a quoted pattern such as `grep "scope|role"` is read as one argument, not as a pipe. The shell workers are told up front that each Bash call is one command. What a worker may run is unchanged.
+
 - **Routed agents stop early, and long conversations hand off.** An `Explore` or `general-purpose` agent the gateway routes is told to stop as soon as it can answer and reply in under 500 words. Past 150K tokens of context, each prompt carries a line asking Claude to write a hand-off file and suggest a new session or `/compact`. The hand-off line's size is corrected to about 95 tokens.
 
 - **Workers stop early**: every worker has `maxTurns: 8`, a stop-when-answered rule and a 150-word report cap, and the shell workers read in slices (`offset`/`limit`, `head -100`). Uncapped workers had grown to 370–420K tokens of context.

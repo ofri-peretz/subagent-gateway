@@ -67,6 +67,30 @@ test('reading workers run reads and refuse writes, chains and redirects', async 
   expect(checkWorkerCall('subagent-gateway:log-reader', 'Read')).toBe(null)
 })
 
+test('a quoted pattern is an argument, not a second command', async () => {
+  const check = (command: string) => checkWorkerCall('subagent-gateway:repo-searcher', 'Bash', command)
+  expect(check('grep -rliE "permission|scope|role" /repo --include=*.ts | head -40')).toBe(null)
+  expect(check("rg -n '@(Get|Post)\\(|a && b; c > d' src")).toBe(null)
+  expect(check('grep -rn "registry\\|shadcn" /repo/package.json')).toBe(null)
+  // What the shell itself would still run stays refused.
+  expect(check('grep "a|b" x | sh')).toContain('read-only')
+  expect(check('grep "a|b" x; rm y')).toContain('one plain command')
+  expect(check('grep "a|b" x > y')).toContain('one plain command')
+  expect(check('grep "$(rm x)" y')).toContain('one plain command')
+  expect(check('grep "`rm x`" y')).toContain('one plain command')
+  expect(check('grep "a\nrm x" y')).toContain('one plain command')
+  // An escaped quote opens nothing, so the pipe after it is real.
+  expect(check('echo \\" | sh \\"')).toContain('read-only')
+  expect(check("echo \\' | sh \\'")).toContain('read-only')
+  // $'…' and ${…} can end a quote where the pattern would not.
+  expect(check("echo $'a\\'' | sh #'")).toContain('read-only')
+  expect(check(`echo "\${x:-"'"}" | sh "'"`)).toContain('read-only')
+})
+
+test('every worker may hand back its report', async () => {
+  for (const { name } of WORKERS) expect(checkWorkerCall(`subagent-gateway:${name}`, 'SubagentHandback')).toBe(null)
+})
+
 test('a read command cannot be made to write or run another program', async () => {
   const check = (command: string) => checkWorkerCall('subagent-gateway:repo-searcher', 'Bash', command)
   // A newline is a second command, as ; is.

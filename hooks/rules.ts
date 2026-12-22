@@ -57,7 +57,7 @@ export const WORKERS = [
     description:
       'Use first for any search: finding files, usages, definitions or specs across the repository, instead of reading them in the main conversation. Reports path:line with a short note. Read-only.',
     prompt:
-      'Search the repository for what you are asked. Report each match as path:line with a one-line note. Do not edit files. Keep the report short: no file dumps. Grep before you read; read a long file with offset and limit, never whole, and pipe long command output through head -100. Stop as soon as you can answer. Reply in under 150 words.',
+      'Search the repository for what you are asked. Report each match as path:line with a one-line note. Do not edit files. Keep the report short: no file dumps. Grep before you read; read a long file with offset and limit, never whole, and pipe long command output through head -100. Each Bash call is one command: pipes are fine, but no cd, ;, &&, || or redirects (2>/dev/null too); use absolute paths. Stop as soon as you can answer. Reply in under 150 words.',
     tools: ['Read', 'Grep', 'Glob', 'Bash'],
     model: 'haiku',
     effort: 'low',
@@ -68,7 +68,7 @@ export const WORKERS = [
     description:
       'Use first for any log: test output, CI or Cypress logs, a log file or URL. Reports each failing case with its file, test name and first error line. Read-only.',
     prompt:
-      'Read the logs you are given. For each failure, report the file, the test name and the first error line. Do not edit files. Keep the report short. Grep before you read; read a long file with offset and limit, never whole, and pipe long command output through head -100. Stop as soon as you can answer. Reply in under 150 words.',
+      'Read the logs you are given. For each failure, report the file, the test name and the first error line. Do not edit files. Keep the report short. Grep before you read; read a long file with offset and limit, never whole, and pipe long command output through head -100. Each Bash call is one command: pipes are fine, but no cd, ;, &&, || or redirects (2>/dev/null too); use absolute paths. Stop as soon as you can answer. Reply in under 150 words.',
     tools: ['Read', 'Grep', 'Glob', 'Bash'],
     model: 'haiku',
     effort: 'low',
@@ -101,7 +101,7 @@ export const WORKERS = [
     description:
       'Use first to understand a git diff, branch or pull request before reviewing or describing it: lists each changed file and what changed. Read-only.',
     prompt:
-      'Read the diff, branch or pull request you are pointed at (git diff, git log, gh pr diff). List each changed file with one or two lines on what changed. Do not edit files, commit or push. Keep the summary short. Grep before you read; read a long file with offset and limit, never whole, and pipe long command output through head -100. Stop as soon as you can answer. Reply in under 150 words.',
+      'Read the diff, branch or pull request you are pointed at (git diff, git log, gh pr diff). List each changed file with one or two lines on what changed. Do not edit files, commit or push. Keep the summary short. Grep before you read; read a long file with offset and limit, never whole, and pipe long command output through head -100. Each Bash call is one command: pipes are fine, but no cd, ;, &&, || or redirects (2>/dev/null too); use absolute paths. Stop as soon as you can answer. Reply in under 150 words.',
     tools: ['Bash', 'Read', 'Grep', 'Glob'],
     model: 'haiku',
     effort: 'low',
@@ -163,6 +163,12 @@ const FIND_WRITES = /\s-(delete|exec|execdir|ok|okdir|fprint|fprint0|fprintf|fls
 const SORT_WRITES = /\s(-[a-zA-Z]*o|--output)/
 const RG_RUNS = /\s--pre(\s|=|$)/
 const GIT_WRITES = /\s(--output|--ext-diff|--open-files-in-pager|-O)(\s|=|$)|\s-O\S/
+// Text in quotes is an argument, so "scope|role" is a pattern, not a pipe: its | ; & < > are blanked before
+// the command is split. $( ), backticks and newlines stay refused in quotes too. A command holding $'…' or
+// ${…} is left alone: those nest quotes in ways this pattern would misread.
+const QUOTED = /\\[\s\S]|'[^']*'|"(?:\\[\s\S]|[^"\\])*"/g
+const blankQuoted = (command: string) =>
+  /\$['{]/.test(command) ? command : command.replace(QUOTED, part => (part.startsWith('\\') ? part : part.replace(/[|;&<>]/g, '_')))
 // uniq's second file name is where it writes.
 const uniqWrites = (args: string[]) => args.filter(arg => !arg.startsWith('-')).length > 1
 
@@ -185,6 +191,8 @@ const isReadSegment = (segment: string) => {
  */
 export function checkWorkerCall(worker: string, tool: string, command?: string): string | null {
   const name = worker.replace(/^subagent-gateway:/, '')
+  // How a worker returns its report: refusing it loses the whole run.
+  if (tool === 'SubagentHandback') return null
 
   if (name === 'ticket-reader') {
     if (['Read', 'Grep', 'Glob', 'ToolSearch'].includes(tool)) return null
@@ -202,8 +210,9 @@ export function checkWorkerCall(worker: string, tool: string, command?: string):
 
   // 2>&1 only merges output, so it may stay on a test run.
   const plain = command.replace(/\s2>&1\b/g, '').trim()
-  if (SHELL_TRICKS.test(plain)) return `${name} runs one plain command: no ;, &&, ||, redirects or substitutions.`
-  const [first = '', ...rest] = plain.split('|')
+  const bare = blankQuoted(plain)
+  if (SHELL_TRICKS.test(bare)) return `${name} runs one plain command: no cd, ;, &&, ||, redirects (2>/dev/null too) or substitutions. Pipes are fine; use absolute paths.`
+  const [first = '', ...rest] = bare.split('|')
   const isFirstOk = (name === 'test-runner' && TEST_RUNS.test(first.trim())) || isReadSegment(first)
 
   return isFirstOk && rest.every(isReadSegment)
