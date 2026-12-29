@@ -161,6 +161,9 @@ const GIT_LISTS = /^git (remote( -v)?|remote get-url [^-\s]\S*|branch( (-a|-r|-v
 // Where git runs, before its subcommand. A path is quoted whole or plain, so it cannot hide the real subcommand;
 // -c is not here, since a setting can name a program to run.
 const GIT_PLACE = /^git\s+(--no-pager|(-C\s+|--git-dir=)("[^"\\$]*"|'[^']*'|[\w./~@+:,-]+))(?=\s)/
+// The same program under a longer name: its system path, or rtk's pass-through, which runs its arguments
+// without a shell. Dropped before the checks, so what is left is judged like the plain command.
+const SAME_PROGRAM = /^(rtk\s+(proxy|bypass)\s+)?((\/usr)?\/bin\/)?/
 const GH_READS = /^gh (pr (view|diff|checks|list)|run (view|list)|issue (view|list)|repo view|release (view|list)|search (code|prs|issues|repos|commits)|api)\b/
 // gh api reads only when it sends no body and names no method but GET: -f/-F turn it into a POST.
 const GH_API_WRITES = /\s(-[a-zA-Z]*X|--method)(?![\s=]*GET\b)|\s(-[a-zA-Z]*[fF]|--field\b|--raw-field\b|--input\b)/
@@ -188,7 +191,7 @@ const hasExpansion = (command: string) =>
 const uniqWrites = (args: string[]) => args.filter(arg => !/^-./.test(arg) || arg === '--').length > 1 || args.some(arg => /[{*?[]/.test(arg))
 
 const isReadSegment = (segment: string) => {
-  let trimmed = segment.trim()
+  let trimmed = segment.trim().replace(SAME_PROGRAM, '')
   while (GIT_PLACE.test(trimmed)) trimmed = trimmed.replace(GIT_PLACE, 'git')
   const [head = '', sub = ''] = trimmed.split(/\s+/)
   // Options are looked for as the command receives them: "-delete" and \-delete are -delete.

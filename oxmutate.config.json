@@ -1,6 +1,17 @@
 {
-  "mutate": ["hooks/rules.ts", "scripts/model-mix-core.mjs"],
+  "mutate": [
+    "hooks/rules.ts",
+    "scripts/model-mix-core.mjs"
+  ],
   "testRunner": "command",
-  "commandRunner": { "command": "claude plugin test ." },
-  "concurrency": 4
+  "commandRunner": {
+    "command": "claude plugin test ."
+  },
+  "concurrency": 4,
+  "container": {
+    "image": "node:24",
+    "cache": false,
+    "install": "npm ci --no-audit --no-fund --ignore-scripts && npm install --prefix node_modules/.cache/claude-code --no-audit --no-fund --ignore-scripts @anthropic-ai/claude-code@2.1.357 && node node_modules/.cache/claude-code/node_modules/@anthropic-ai/claude-code/install.cjs",
+    "setup": "ln -sf /w/src/node_modules/.cache/claude-code/node_modules/.bin/claude /usr/local/bin/claude"
+  }
 }
