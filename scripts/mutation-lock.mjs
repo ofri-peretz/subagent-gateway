@@ -20,6 +20,8 @@ else {
   if (config.testRunner !== 'command' || config.commandRunner?.command !== 'claude plugin test .') problems.push('oxmutate.config.json must run `claude plugin test .` per mutant (testRunner: command)')
   for (const file of LANE) if (!config.mutate?.includes(file)) problems.push(`oxmutate.config.json must mutate ${file}`)
   if (config.mutate?.some((glob) => glob.includes('register') || glob.endsWith('.tsx'))) problems.push('leave hooks/register.tsx out: an instrumented on("<event>") is not a literal, so the host will not load it')
+  // The tests need the claude command and --since needs git; the default container image has neither.
+  if (!/@anthropic-ai\/claude-code@\d/.test(config.container?.install ?? '') || /slim|alpine/.test(config.container?.image ?? 'slim')) problems.push('oxmutate.config.json container must install a pinned @anthropic-ai/claude-code on an image with git (node:24), or a push that changes hooks/rules.ts fails where runs go to a container')
   if (config.dryRunOnly) problems.push('drop dryRunOnly: the lane must run the mutants')
 }
 const pkg = JSON.parse(read('package.json'))

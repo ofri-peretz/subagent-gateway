@@ -152,7 +152,7 @@ test('reads may be joined, silenced and pointed at another folder', async () => 
     'sed  -n  5p  a.ts  b.ts',
     '/usr/bin/git -C /repo log --oneline -5 | /usr/bin/head -3',
     'rtk proxy git diff main && rtk bypass grep -n foo a.ts',
-    'rtk proxy /usr/bin/git status; /bin/ls',
+    'rtk  proxy  /usr/bin/git status; /bin/ls',
   ]) expect([command, checkWorkerCall('subagent-gateway:repo-searcher', 'Bash', command)]).toEqual([command, null])
   expect(checkWorkerCall('subagent-gateway:test-runner', 'Bash', 'cd /repo && npx vitest run 2>&1 | tail -20')).toBe(null)
 })
